@@ -38,7 +38,8 @@ and its 2D angles are not true 3D joint angles.
 | MoveNet, YOLO-Pose, RTMPose, RF-DETR Keypoint | Planned, if feasible |
 | Participant, consent and trial management | Planned |
 | Annotation web page | Planned |
-| Web dashboard and reports | Planned |
+| Website: add a clip, watch the joints, see the angles | Working, on one computer, no login |
+| Reports | Planned |
 
 There are no accuracy results yet.
 
@@ -63,7 +64,22 @@ uv sync
 uv run pytest
 ```
 
-## Analyse a clip
+## Open the website
+
+```
+uv run freethrow web
+```
+
+Then open http://127.0.0.1:8000. Add a clip, confirm the player's consent, and
+watch the detected joints on the video next to the five angles. You can download
+the numbers as CSV files or delete the clip and its results.
+
+The website only works on the computer that runs it. Clips and results are saved in
+`data/web/`. Use `--port 8001` if port 8000 is busy.
+
+The example photo is by Eji Pahaganas, The Technologian.
+
+## Analyse a clip in the terminal
 
 ```
 uv run freethrow analyze path/to/clip.mp4 --hand right
@@ -107,4 +123,5 @@ the `data/` and `outputs/` folders, but check before every commit.
 ## Built with
 
 Python, [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker),
-[OpenCV](https://opencv.org/) and [NumPy](https://numpy.org/)
+[OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and
+[FastAPI](https://fastapi.tiangolo.com/)

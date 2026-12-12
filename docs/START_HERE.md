@@ -5,7 +5,7 @@
 video → pose model → joints → angles → **compare with human labels** → error report
 
 Every step now works for one model and one label file. The comparison is the
-actual research, so make it solid before building the web app.
+actual research, so make it solid before adding more to the website.
 
 ## Where things are
 
@@ -19,7 +19,9 @@ actual research, so make it solid before building the web app.
 | `freethrow/labels.py` | Label template, and reading labels back | FR-07 |
 | `freethrow/agreement.py` | Differences between two annotators | FR-09, partly |
 | `freethrow/compare.py` | Matches labels with model results and reports errors | FR-13 to FR-15 |
+| `freethrow/run.py` | Runs a model on one clip and saves the results | FR-10, FR-11 |
 | `freethrow/cli.py` | The terminal commands | – |
+| `freethrow/web/` | The website: `server.py` (addresses), `jobs.py` (clips and progress), `static/` (the page) | FR-03 and FR-10, partly |
 
 Read `measurements.py` and its tests first. Everyone should be able to explain
 these formulas in the defense.
@@ -34,11 +36,11 @@ these formulas in the defense.
    run `compare` and show the adviser. Reviewer decisions and locking (the rest of
    FR-09) come next.
 4. **Add a second model.** Copy the structure of `mediapipe_pose.py` and register
-   it in `ADAPTERS` in `cli.py`. Then add the others one at a time.
-5. **Add the database and API** (FastAPI, SQLite): participants, consent, trials.
+   it in `ADAPTERS` in `run.py`. Then add the others one at a time.
+5. **Add the database to the website** (SQLite): participants, consent, trials.
    FR-01 to FR-06.
 6. **Add the annotation page**, two-annotator agreement and locking. FR-07 to FR-09.
-7. **Add the job queue, dashboard and exports.** FR-10, FR-16 to FR-18.
+7. **Add batch runs, the evaluation dashboard and exports.** FR-10, FR-16 to FR-18.
 
 Steps 1 to 4 can be split up: recording protocol, labelling, reference locking,
 and one model adapter each.

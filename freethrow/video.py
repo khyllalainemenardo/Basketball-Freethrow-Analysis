@@ -13,6 +13,7 @@ class VideoInfo:
     fps: float
     width: int
     height: int
+    frame_count: int  # what the file says; only an estimate
 
 
 def _open(path: Path) -> cv2.VideoCapture:
@@ -31,7 +32,7 @@ def inspect(path: Path) -> VideoInfo:
             raise ValueError(f"Video has no readable frames or frame rate: {path}")
         # Use the decoded image because phone videos may be rotated on reading.
         height, width = image.shape[:2]
-        return VideoInfo(fps, width, height)
+        return VideoInfo(fps, width, height, int(capture.get(cv2.CAP_PROP_FRAME_COUNT)))
     finally:
         capture.release()
 

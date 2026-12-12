@@ -15,6 +15,7 @@ from freethrow.pose import JOINTS, Keypoint
 @dataclass(frozen=True)
 class Run:
     settings: dict
+    times_ms: dict[int, float]
     measurements: dict[int, dict[str, float | None]]
     # Shooting-side joints above the run's confidence threshold.
     joints: dict[int, dict[str, Keypoint]]
@@ -33,11 +34,12 @@ def load_run(folder: Path) -> Run:
         raise ValueError(f"{folder} has no run.json; run 'freethrow analyze' on the clip again")
     settings = json.loads(settings_file.read_text(encoding="utf-8"))
 
-    measurements, joints = {}, {}
+    times, measurements, joints = {}, {}, {}
     with open(folder / "measurements.csv", newline="") as file:
         for row in csv.DictReader(file):
             frame = int(row["source_frame"])
             measurements[frame] = {m: None if row[m] == "NA" else float(row[m]) for m in METRICS}
+            times[frame] = float(row["time_ms"])
             joints[frame] = {}
     with open(folder / "keypoints.csv", newline="") as file:
         for row in csv.DictReader(file):
@@ -45,7 +47,7 @@ def load_run(folder: Path) -> Run:
             point = Keypoint(float(row["x_px"]), float(row["y_px"]), float(row["confidence"]))
             if hand == settings["hand"] and point.confidence >= settings["min_confidence"]:
                 joints[int(row["source_frame"])][joint] = point
-    return Run(settings, measurements, joints)
+    return Run(settings, times, measurements, joints)
 
 
 def compare(run: Run, labels: list[LabelledFrame]) -> Comparison:

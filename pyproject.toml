@@ -5,13 +5,22 @@ description = "Accuracy evaluation of single-camera pose estimation for basketba
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 # mediapipe brings OpenCV with it; adding opencv-python as well would clash.
-dependencies = ["mediapipe==1.4.0", "numpy"]
+dependencies = [
+    "fastapi>=0.168.0",
+    "mediapipe==1.4.0",
+    "numpy",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.56.0",
+]
 
 [project.scripts]
 freethrow = "freethrow.cli:main"
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "httpx>=0.29.0",
+    "pytest",
+]
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -19,3 +28,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["freethrow*"]
+
+[tool.setuptools.package-data]
+"freethrow.web" = ["static/*"]

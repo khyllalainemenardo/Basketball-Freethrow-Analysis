@@ -68,7 +68,7 @@ def test_known_errors_and_missing_estimates(run_folder, tmp_path):
         label_row("lowest_knee_bend", 10), label_row("set", 20), label_row("release", 30),
         label_row("follow_through", 31),
     ])  # fmt: skip
-    result = compare(load_run(run_folder), read_labels(labels, 640, 480))
+    result = compare(load_run(run_folder), read_labels(labels, (640, 480)))
 
     reference, model = result.angles["knee_flexion"]
     assert reference == pytest.approx({"lowest_knee_bend": 0, "set": 0, "release": 0})

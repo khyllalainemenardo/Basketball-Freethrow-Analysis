@@ -143,7 +143,7 @@ def report(comparison: Comparison) -> str:
 
 def compare_files(run_folder: Path, labels_file: Path) -> str:
     run = load_run(run_folder)
-    labels = read_labels(labels_file, run.settings["width"], run.settings["height"])
+    labels = read_labels(labels_file, (run.settings["width"], run.settings["height"]))
     comparison = compare(run, labels)
     out = run_folder / f"comparison_{labels_file.stem}.csv"
     write_pairs(out, comparison, labels)

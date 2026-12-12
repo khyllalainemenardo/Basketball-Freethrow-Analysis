@@ -39,11 +39,33 @@ If you cannot see a joint well enough, type `NA` in both cells. Do not guess.
 
 Save the file as CSV, not as an Excel workbook.
 
-## 4. Compare
+## 4. Check A against B
+
+When both files are finished, and not before:
+
+```
+uv run freethrow agree data/labels/<clip name>/A.csv data/labels/<clip name>/B.csv
+```
+
+It shows the frames each person chose, how far apart the joints and angles are, and
+a "To settle" list. Neither person is treated as correct.
+
+- If two people chose **different frames**, their joints are not compared, because the
+  player moved in between. Agree on the frame first. Then both label that frame again,
+  separately.
+- Add `--max-pixels` and `--max-degrees` to flag large gaps. We have not chosen these
+  limits yet. Choose them during the pilot and keep them fixed afterwards.
+- Keep `A.csv` and `B.csv` as they were. If you need to label again, copy the old files
+  somewhere safe first. The original disagreement is part of our results.
+
+The reviewer then makes a third file, for example `final.csv`, with the settled
+values. Use that one to compare with the model.
+
+## 5. Compare with the model
 
 ```
 uv run freethrow analyze path/to/clip.mp4 --hand right
-uv run freethrow compare outputs/<run folder> data/labels/<clip name>/A.csv
+uv run freethrow compare outputs/<run folder> data/labels/<clip name>/final.csv
 ```
 
 | Result | Meaning |
@@ -54,12 +76,13 @@ uv run freethrow compare outputs/<run folder> data/labels/<clip name>/A.csv
 | `Bias` | Positive: the model measures too high. Negative: too low |
 | `Coverage` | How many labelled frames the model gave a value for |
 
-Details for every key frame are saved as `comparison_A.csv` in the run folder.
+Details for every key frame are saved as `comparison_final.csv` in the run folder.
 
 ## Limits for now
 
 - One clip has at most four key frames, so it checks the process. It is not a result.
-- `compare` uses one label file. Checking A against B, settling differences and
-  locking the final labels (FR-09) are not built yet.
+- `final.csv` is made by hand. Recording the reviewer's decisions and locking the
+  final labels (the rest of FR-09) are not built yet.
+- ICC is not calculated. It needs many players, not the four frames of one clip.
 - Normalized keypoint error is not reported until we choose the body-size scale.
 - Release timing is not compared, because the model does not detect the release yet.

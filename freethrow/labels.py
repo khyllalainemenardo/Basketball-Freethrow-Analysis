@@ -52,8 +52,11 @@ def _number(text: str | None, where: str) -> float | None:
         raise ValueError(f"{where}: '{text}' is not a number") from None
 
 
-def read_labels(path: Path, width: int, height: int) -> list[LabelledFrame]:
-    """Read a filled-in template, refusing anything that looks like a typing mistake."""
+def read_labels(path: Path, size: tuple[int, int] | None = None) -> list[LabelledFrame]:
+    """Read a filled-in template, refusing anything that looks like a typing mistake.
+
+    `size` is the (width, height) of the clip; points outside it are refused.
+    """
     # utf-8-sig also accepts the invisible mark Excel puts at the start of a file.
     with open(path, newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
@@ -80,8 +83,8 @@ def read_labels(path: Path, width: int, height: int) -> list[LabelledFrame]:
                 raise ValueError(f"{where}: fill in both x and y, or neither")
             if x is None or y is None:
                 continue
-            if not (0 <= x < width and 0 <= y < height):
-                raise ValueError(f"{where}: ({x:g}, {y:g}) is outside the {width}x{height} image")
+            if x < 0 or y < 0 or (size and (x >= size[0] or y >= size[1])):
+                raise ValueError(f"{where}: ({x:g}, {y:g}) is outside the image")
             joints[joint] = Keypoint(x, y, 1.0)
 
         frame = _number(row["source_frame"], f"{path}, {phase}, source_frame")

@@ -11,6 +11,7 @@ import numpy as np
 
 from freethrow.adapters import PoseAdapter
 from freethrow.adapters.mediapipe_pose import MediaPipePose
+from freethrow.agreement import agree_files
 from freethrow.compare import compare_files
 from freethrow.labels import write_template
 from freethrow.measurements import METRICS, measure
@@ -128,6 +129,10 @@ def compare(args: argparse.Namespace) -> None:
     print(compare_files(args.run, args.labels))
 
 
+def agree(args: argparse.Namespace) -> None:
+    print(agree_files(args.first, args.second, args.max_pixels, args.max_degrees))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="freethrow", description=__doc__)
     commands = parser.add_subparsers(required=True)
@@ -151,6 +156,13 @@ def main() -> None:
     check.add_argument("run", type=Path, help="a folder made by 'analyze'")
     check.add_argument("labels", type=Path, help="a filled-in label file")
     check.set_defaults(action=compare)
+
+    both = commands.add_parser("agree", help="compare two annotators' label files")
+    both.add_argument("first", type=Path)
+    both.add_argument("second", type=Path)
+    both.add_argument("--max-pixels", type=float, help="flag joints further apart than this")
+    both.add_argument("--max-degrees", type=float, help="flag angles further apart than this")
+    both.set_defaults(action=agree)
 
     args = parser.parse_args()
     try:

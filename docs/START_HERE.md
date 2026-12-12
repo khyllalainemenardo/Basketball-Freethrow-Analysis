@@ -4,7 +4,7 @@
 
 video → pose model → joints → angles → **compare with human labels** → error report
 
-Every step now works for one model and one person's labels. The comparison is the
+Every step now works for one model and one label file. The comparison is the
 actual research, so make it solid before building the web app.
 
 ## Where things are
@@ -17,6 +17,7 @@ actual research, so make it solid before building the web app.
 | `freethrow/measurements.py` | Angle formulas | FR-12, NFR-R04 |
 | `freethrow/metrics.py` | MAE, RMSE, bias, NME, coverage | FR-13 to FR-15 |
 | `freethrow/labels.py` | Label template, and reading labels back | FR-07 |
+| `freethrow/agreement.py` | Differences between two annotators | FR-09, partly |
 | `freethrow/compare.py` | Matches labels with model results and reports errors | FR-13 to FR-15 |
 | `freethrow/cli.py` | The terminal commands | – |
 
@@ -29,8 +30,9 @@ these formulas in the defense.
    visible. Run it and watch `overlay.mp4`.
 2. **Label that clip by hand.** Two members do this separately, following the
    [labelling guide](LABELLING.md).
-3. **Compare.** Run `compare` with each label file and show the adviser. Then build
-   the check between the two annotators (FR-09).
+3. **Check and compare.** Run `agree` on the two files, settle the differences, then
+   run `compare` and show the adviser. Reviewer decisions and locking (the rest of
+   FR-09) come next.
 4. **Add a second model.** Copy the structure of `mediapipe_pose.py` and register
    it in `ADAPTERS` in `cli.py`. Then add the others one at a time.
 5. **Add the database and API** (FastAPI, SQLite): participants, consent, trials.
@@ -38,7 +40,7 @@ these formulas in the defense.
 6. **Add the annotation page**, two-annotator agreement and locking. FR-07 to FR-09.
 7. **Add the job queue, dashboard and exports.** FR-10, FR-16 to FR-18.
 
-Steps 1 to 4 can be split up: recording protocol, labelling, annotator agreement,
+Steps 1 to 4 can be split up: recording protocol, labelling, reference locking,
 and one model adapter each.
 
 ## Lesson from our first run: confidence is not accuracy

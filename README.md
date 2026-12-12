@@ -32,8 +32,9 @@ and its 2D angles are not true 3D joint angles.
 | Read clips and downsample 60 FPS to 30 FPS | Working |
 | MediaPipe Pose | Working |
 | Joint angles, CSV output and overlay video | Working |
-| Label template and comparison with one person's labels (MAE, RMSE, bias, coverage) | Working; not yet used on real labels |
-| Agreement between two annotators and locked references | Next |
+| Label template and comparison with one label file (MAE, RMSE, bias, coverage) | Working; not yet used on real labels |
+| Differences between two annotators' labels | Working; not yet used on real labels |
+| Reviewer decisions, locked references and ICC | Next |
 | MoveNet, YOLO-Pose, RTMPose, RF-DETR Keypoint | Planned, if feasible |
 | Participant, consent and trial management | Planned |
 | Annotation web page | Planned |
@@ -87,10 +88,12 @@ It is not accuracy.
 
 ```
 uv run freethrow template path/to/clip.mp4 --annotator A
-uv run freethrow compare outputs/<run folder> data/labels/<clip name>/A.csv
+uv run freethrow agree data/labels/<clip name>/A.csv data/labels/<clip name>/B.csv
+uv run freethrow compare outputs/<run folder> data/labels/<clip name>/final.csv
 ```
 
-The first command makes the file to fill in. See the
+`template` makes the file to fill in, `agree` checks two annotators against each
+other, and `compare` checks the model against the settled labels. See the
 [labelling guide](docs/LABELLING.md) for the steps in between.
 
 ## For team members

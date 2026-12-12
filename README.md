@@ -32,11 +32,11 @@ and its 2D angles are not true 3D joint angles.
 | Read clips and downsample 60 FPS to 30 FPS | Working |
 | MediaPipe Pose | Working |
 | Joint angles, CSV output and overlay video | Working |
-| Error metric functions (MAE, RMSE, bias, NME, coverage) | Written and tested; not yet used on real labels |
-| Comparison with hand-labelled references | Next |
+| Label template and comparison with one person's labels (MAE, RMSE, bias, coverage) | Working; not yet used on real labels |
+| Agreement between two annotators and locked references | Next |
 | MoveNet, YOLO-Pose, RTMPose, RF-DETR Keypoint | Planned, if feasible |
 | Participant, consent and trial management | Planned |
-| Annotation page with two-annotator agreement | Planned |
+| Annotation web page | Planned |
 | Web dashboard and reports | Planned |
 
 There are no accuracy results yet.
@@ -71,16 +71,27 @@ uv run freethrow analyze path/to/clip.mp4 --hand right
 Use `--hand left` for a left-handed shooter, and `--fps 30` to downsample a
 60 FPS clip. The first run downloads the MediaPipe model.
 
-Each run saves three files in its own folder inside `outputs/`:
+Each run saves these files in its own folder inside `outputs/`:
 
 | File | Contents |
 |---|---|
 | `overlay.mp4` | The clip with the detected joints and angles drawn on it |
 | `keypoints.csv` | Every detected joint with its raw confidence |
 | `measurements.csv` | Angles per frame; `NA` when a joint is missing or uncertain |
+| `run.json` | The model and settings that were used |
 
 The "Measured" percentage printed at the end is how often the model gave a value.
 It is not accuracy.
+
+## Compare with hand labels
+
+```
+uv run freethrow template path/to/clip.mp4 --annotator A
+uv run freethrow compare outputs/<run folder> data/labels/<clip name>/A.csv
+```
+
+The first command makes the file to fill in. See the
+[labelling guide](docs/LABELLING.md) for the steps in between.
 
 ## For team members
 

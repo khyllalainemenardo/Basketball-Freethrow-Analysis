@@ -1,7 +1,8 @@
-"""Command line: run a pose model on one clip and save what it measured."""
+"""Command line: analyse a clip, make a label template, compare the two."""
 
 import argparse
 import csv
+import json
 import time
 from pathlib import Path
 
@@ -10,6 +11,8 @@ import numpy as np
 
 from freethrow.adapters import PoseAdapter
 from freethrow.adapters.mediapipe_pose import MediaPipePose
+from freethrow.compare import compare_files
+from freethrow.labels import write_template
 from freethrow.measurements import METRICS, measure
 from freethrow.pose import FramePose, Keypoint
 from freethrow.video import frame_step, inspect, read_frames
@@ -42,6 +45,9 @@ def analyze(args: argparse.Namespace) -> None:
     analysed_fps = info.fps / step
     out = args.out / f"{args.video.stem}_{args.model}_{analysed_fps:.0f}fps"
     out.mkdir(parents=True, exist_ok=True)
+    # Remove results of an earlier run, so old numbers cannot be mistaken for new ones.
+    for old in (out / "run.json", *out.glob("comparison_*.csv")):
+        old.unlink(missing_ok=True)
 
     adapter = ADAPTERS[args.model]()
     writer = cv2.VideoWriter(
@@ -89,6 +95,19 @@ def analyze(args: argparse.Namespace) -> None:
         writer.release()
         adapter.close()
 
+    # Written last, so a run that failed halfway has no run.json (NFR-R02).
+    settings = {
+        "clip": args.video.name,
+        "model": adapter.name,
+        "hand": args.hand,
+        "min_confidence": args.min_confidence,
+        "source_fps": info.fps,
+        "frame_step": step,
+        "width": info.width,
+        "height": info.height,
+    }
+    (out / "run.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
+
     print(f"Model:    {adapter.name}")
     print(f"Video:    {info.width}x{info.height}, {info.fps:g} FPS source, {analysed_fps:g} FPS analysed")
     print(f"Frames:   {frames}, {1000 * inference_seconds / frames:.0f} ms per frame")
@@ -96,6 +115,17 @@ def analyze(args: argparse.Namespace) -> None:
     for metric, count in measured.items():
         print(f"  {metric:<23}{100 * count / frames:5.1f}%")
     print(f"Saved to: {out}")
+
+
+def template(args: argparse.Namespace) -> None:
+    folder = args.out / args.video.stem
+    labels = write_template(args.video, args.annotator, folder)
+    print(f"Frames to look at: {folder / 'frames'}")
+    print(f"File to fill in:   {labels}")
+
+
+def compare(args: argparse.Namespace) -> None:
+    print(compare_files(args.run, args.labels))
 
 
 def main() -> None:
@@ -110,10 +140,22 @@ def main() -> None:
                      help="placeholder default; fix it during the pilot")  # fmt: skip
     run.add_argument("--out", type=Path, default=Path("outputs"))
     run.set_defaults(action=analyze)
+
+    blank = commands.add_parser("template", help="export frames and an empty label file")
+    blank.add_argument("video", type=Path)
+    blank.add_argument("--annotator", required=True, help="coded name, e.g. A or B")
+    blank.add_argument("--out", type=Path, default=Path("data/labels"))
+    blank.set_defaults(action=template)
+
+    check = commands.add_parser("compare", help="compare a run with hand labels")
+    check.add_argument("run", type=Path, help="a folder made by 'analyze'")
+    check.add_argument("labels", type=Path, help="a filled-in label file")
+    check.set_defaults(action=compare)
+
     args = parser.parse_args()
     try:
         args.action(args)
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         parser.exit(1, f"Error: {error}\n")
 
 

@@ -4,8 +4,8 @@
 
 video → pose model → joints → angles → **compare with human labels** → error report
 
-The first four steps work for one model. The comparison is the actual research,
-so build toward it before building the web app.
+Every step now works for one model and one person's labels. The comparison is the
+actual research, so make it solid before building the web app.
 
 ## Where things are
 
@@ -16,7 +16,9 @@ so build toward it before building the web app.
 | `freethrow/pose.py` | Joint format shared by all models | FR-11 |
 | `freethrow/measurements.py` | Angle formulas | FR-12, NFR-R04 |
 | `freethrow/metrics.py` | MAE, RMSE, bias, NME, coverage | FR-13 to FR-15 |
-| `freethrow/cli.py` | Runs one clip from the terminal | – |
+| `freethrow/labels.py` | Label template, and reading labels back | FR-07 |
+| `freethrow/compare.py` | Matches labels with model results and reports errors | FR-13 to FR-15 |
+| `freethrow/cli.py` | The terminal commands | – |
 
 Read `measurements.py` and its tests first. Everyone should be able to explain
 these formulas in the defense.
@@ -25,11 +27,10 @@ these formulas in the defense.
 
 1. **Record a test clip of a team member.** Side view, 60 FPS, tripod, whole body
    visible. Run it and watch `overlay.mp4`.
-2. **Label one clip by hand.** Two members separately mark the six joints at the
-   lowest knee bend, set, release and follow-through. Kinovea or a spreadsheet is
-   enough for now.
-3. **Compare.** Add a `compare` command that loads the labels and uses
-   `metrics.py`. This is the first real result to show the adviser.
+2. **Label that clip by hand.** Two members do this separately, following the
+   [labelling guide](LABELLING.md).
+3. **Compare.** Run `compare` with each label file and show the adviser. Then build
+   the check between the two annotators (FR-09).
 4. **Add a second model.** Copy the structure of `mediapipe_pose.py` and register
    it in `ADAPTERS` in `cli.py`. Then add the others one at a time.
 5. **Add the database and API** (FastAPI, SQLite): participants, consent, trials.
@@ -37,8 +38,8 @@ these formulas in the defense.
 6. **Add the annotation page**, two-annotator agreement and locking. FR-07 to FR-09.
 7. **Add the job queue, dashboard and exports.** FR-10, FR-16 to FR-18.
 
-Steps 1 to 4 can be split up: recording protocol, labelling, `compare`, and one
-model adapter each.
+Steps 1 to 4 can be split up: recording protocol, labelling, annotator agreement,
+and one model adapter each.
 
 ## Lesson from our first run: confidence is not accuracy
 

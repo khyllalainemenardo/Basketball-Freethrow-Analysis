@@ -1,0 +1,21 @@
+[project]
+name = "freethrow-analysis"
+version = "0.1.0"
+description = "Accuracy evaluation of single-camera pose estimation for basketball free throws"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# mediapipe brings OpenCV with it; adding opencv-python as well would clash.
+dependencies = ["mediapipe==1.4.0", "numpy"]
+
+[project.scripts]
+freethrow = "freethrow.cli:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["freethrow*"]

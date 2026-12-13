@@ -142,3 +142,72 @@ def test_movenet_letterbox_and_coco_side_mapping():
         points["right_wrist"].y,
         points["right_wrist"].confidence,
     ) == (150, 75, 0.125)
+
+
+def test_benchmark_import_evaluation_and_coach_report(client, clip):
+    job = send(client, clip, view="side", **GOOD).json()["id"]
+    assert wait(client, job)["state"] == "done"
+    base = "/api/research/" + job
+    settings = client.get(base).json()["settings"]
+    ref = client.post(
+        base + "/references",
+        files={"file": ("r.csv", reference_csv(settings))},
+        data={"kind": "reviewed", "code": "R"},
+    ).json()["id"]
+
+    header = (
+        "metric,phase,view,min_deg,max_deg,source,citation,"
+        "approval_code,approved_at,notes\n"
+    )
+    uncited = header + "elbow_angle,set,side,0,180,PE,,APP-1,,\n"
+    assert (
+        client.post(
+            "/api/benchmarks", files={"file": ("b.csv", uncited)}
+        ).status_code
+        == 422
+    )
+
+    cited = header + "elbow_angle,set,side,0,180,PE,Smith 2020,APP-1,,\n"
+    meta = client.post(
+        "/api/benchmarks", files={"file": ("b.csv", cited)}
+    ).json()
+    assert [item["id"] for item in client.get("/api/benchmarks").json()] == [
+        meta["id"]
+    ]
+    assert (
+        client.get(f"/api/benchmarks/{meta['id']}/ranges.csv").status_code
+        == 200
+    )
+
+    report = client.post(
+        base + "/evaluations",
+        json={"reference": ref, "benchmark": meta["id"]},
+    ).json()
+    assert report["benchmark"]["id"] == meta["id"]
+    elbow = next(
+        row
+        for row in report["rows"]
+        if row["measure"] == "elbow_angle" and row["phase"] == "set"
+    )
+    assert elbow["within_reference"] is True
+    summary = next(
+        item for item in report["summary"] if item["measure"] == "elbow_angle"
+    )
+    assert summary["reference_n"] >= 1
+
+    coach = client.get(
+        base + "/coach-report", params={"evaluation": report["id"]}
+    ).json()
+    assert coach["experimental"] is True
+    assert coach["benchmark"]["id"] == meta["id"]
+    assert coach["measurements"]
+    assert "mae" not in coach["measurements"][0]
+    assert "reference" not in coach["measurements"][0]
+    assert all(row["unit"] == "deg" for row in coach["measurements"])
+    assert (
+        client.get(
+            base + "/coach-report", params={"evaluation": "0" * 32}
+        ).status_code
+        == 404
+    )
+    assert client.get("/coach.html").status_code == 200

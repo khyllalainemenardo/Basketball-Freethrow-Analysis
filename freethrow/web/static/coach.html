@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Coach report</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      section {
+        margin-block: 2rem;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      td,
+      th {
+        padding: 0.35rem;
+        text-align: left;
+        border-bottom: 1px solid #ddd;
+      }
+      .note {
+        max-width: 70ch;
+      }
+      @media print {
+        body > *:not(main),
+        main > *:not(#report),
+        #report button {
+          display: none;
+        }
+        table {
+          font-size: 9pt;
+          table-layout: fixed;
+        }
+        th,
+        td {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+        @page {
+          size: landscape;
+          margin: 10mm;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="band"><a href="/">Free-Throw Analysis</a></header>
+    <main class="band">
+      <h1>Coach report</h1>
+      <p id="context"></p>
+      <p id="notice" role="status"></p>
+      <section id="report"></section>
+    </main>
+    <script src="coach.js"></script>
+  </body>
+</html>

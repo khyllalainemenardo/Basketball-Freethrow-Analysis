@@ -164,6 +164,23 @@
         <ul id="agreements"></ul>
       </section>
       <section>
+        <h2>Approved reference ranges (optional)</h2>
+        <p>
+          Experimental change-request feature. Import cited, expert-approved 2D
+          ranges to label estimates as within, outside, or NA. These ranges are
+          not an ideal form and are not an approved SRS baseline.
+        </p>
+        <div class="controls">
+          <label
+            >Approved-reference CSV<input
+              type="file"
+              id="bench-csv"
+              accept=".csv" /></label
+          ><button id="import-bench">Import approved ranges</button>
+        </div>
+        <ul id="benches"></ul>
+      </section>
+      <section>
         <h2>Evaluate estimates</h2>
         <div class="controls">
           <label>Reviewed version<select id="reviewed"></select></label
@@ -172,6 +189,8 @@
               multiple
               id="others"
             ></select></label
+          ><label
+            >Approved ranges (optional)<select id="benchmark"></select></label
           ><button id="evaluate">Evaluate</button
           ><label>Saved report<select id="saved"></select></label
           ><button id="load">Open report</button>

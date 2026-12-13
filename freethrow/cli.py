@@ -9,6 +9,7 @@ from freethrow.compare import compare_files
 from freethrow.labels import write_template
 from freethrow.run import ADAPTERS, analyze_clip
 from freethrow.video import frame_step, inspect
+from freethrow.wrist_feasibility import run_wrist_feasibility
 
 
 def analyze(args: argparse.Namespace) -> None:
@@ -43,6 +44,20 @@ def compare(args: argparse.Namespace) -> None:
 
 def agree(args: argparse.Namespace) -> None:
     print(agree_files(args.first, args.second, args.max_pixels, args.max_degrees))
+
+
+def wrist_check(args: argparse.Namespace) -> None:
+    out = args.out / f"{args.video.stem}_wrist_{uuid4().hex}"
+    result = run_wrist_feasibility(
+        args.video, out, hand=args.hand, fps=args.fps,
+        min_confidence=args.min_confidence,
+    )  # fmt: skip
+    print("Wrist feasibility investigation only; this is NOT an accuracy result.")
+    print(f"Frames:   {result['frames']}")
+    print(f"Coverage: {100 * result['coverage']:.1f}% supported")
+    for status, count in result["counts"].items():
+        print(f"  {status:<20}{count}")
+    print(f"Saved to: {out}")
 
 
 def web(args: argparse.Namespace) -> None:
@@ -88,6 +103,16 @@ def main() -> None:
     both.add_argument("--max-pixels", type=float, help="flag joints further apart than this")
     both.add_argument("--max-degrees", type=float, help="flag angles further apart than this")
     both.set_defaults(action=agree)
+
+    wrist = commands.add_parser(
+        "wrist-check", help="investigate hand-landmark availability for wrist flexion"
+    )
+    wrist.add_argument("video", type=Path)
+    wrist.add_argument("--hand", choices=("left", "right"), required=True)
+    wrist.add_argument("--fps", type=float, help="downsample to this rate, e.g. 30")
+    wrist.add_argument("--min-confidence", type=float, default=0.5)
+    wrist.add_argument("--out", type=Path, default=Path("outputs"))
+    wrist.set_defaults(action=wrist_check)
 
     site = commands.add_parser("web", help="open the website on this computer")
     site.add_argument("--port", type=int, default=8000)

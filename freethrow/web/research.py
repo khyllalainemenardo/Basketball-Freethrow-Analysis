@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
+from freethrow import benchmarks
 from freethrow.agreement import find_differences
 from freethrow.compare import compare, coverage_counts, load_run
 from freethrow.labels import JOINTS, PHASES, read_label_file
@@ -32,6 +33,7 @@ class AgreementRequest(BaseModel):
 class Evaluation(BaseModel):
     reference: str = Field(pattern=ID)
     additional_runs: list[str] = Field(default_factory=list, max_length=8)
+    benchmark: str | None = Field(None, pattern=ID)
 
 
 def csv_file(path, rows):
@@ -349,6 +351,10 @@ def register(app, root, jobs, same_site):
                     raise ValueError("Incompatible original frame timestamps")
             runs.append(candidate)
         rows, summary = comparison_report(runs, ref)
+        benchmark_meta = None
+        if body.benchmark:
+            benchmark, benchmark_meta = benchmarks.load(root, body.benchmark)
+            benchmarks.apply(rows, summary, benchmark, run.settings)
         with result_directory(directory / "evaluations") as (stage, dest):
             result = dict(
                 id=dest.name,
@@ -357,6 +363,11 @@ def register(app, root, jobs, same_site):
                 runs=[r.settings for r in runs],
                 rows=rows,
                 summary=summary,
+                benchmark=benchmark_meta,
+                benchmark_note=(
+                    "Optional experimental approved-reference comparison. "
+                    "Not an approved SRS baseline and not a universal ideal form."
+                ),
                 recommendation="Insufficient reviewed study evidence and approved selection criteria for a model recommendation.",
                 limitation="Single-clip projected measurements. No population accuracy conclusion.",
             )
@@ -375,5 +386,55 @@ def register(app, root, jobs, same_site):
             saved(folder(job_id), "evaluations", key, artifact),
             filename=f"{key}_{artifact}",
         )
+
+    @router.get("/coach-report")
+    def coach_report(job_id: str, evaluation: str):
+        directory = folder(job_id)
+        report = json.loads(
+            saved(directory, "evaluations", evaluation, "report.json").read_text()
+        )
+        primary = report["runs"][0]["run_id"]
+        rows = [
+            row
+            for row in report.get("rows", [])
+            if row.get("run_id") == primary and row.get("unit") == "deg"
+        ]
+        settings = report["settings"]
+        return {
+            "experimental": True,
+            "evaluation": evaluation,
+            "clip": settings.get("clip"),
+            "model": settings.get("model"),
+            "view": settings.get("view"),
+            "hand": settings.get("hand"),
+            "analysed_fps": settings.get("analysed_fps"),
+            "benchmark": report.get("benchmark"),
+            "benchmark_note": report.get("benchmark_note"),
+            "disclaimer": (
+                "Descriptive projected 2D measurements only. Not a diagnosis, "
+                "coaching certification, or promise of improved shooting."
+            ),
+            "limitations": [
+                "Single-camera projected 2D measurements; not true 3D joint angles.",
+                "NA means the model could not measure that phase or joint reliably.",
+                "Approved reference ranges are optional, experimental, and may not apply to this player or view.",
+            ],
+            "measurements": [
+                {
+                    key: row.get(key)
+                    for key in (
+                        "phase",
+                        "measure",
+                        "unit",
+                        "estimate",
+                        "status",
+                        "reference_min",
+                        "reference_max",
+                        "within_reference",
+                    )
+                }
+                for row in rows
+            ],
+        }
 
     app.include_router(router)

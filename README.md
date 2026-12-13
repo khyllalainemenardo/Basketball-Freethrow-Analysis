@@ -35,11 +35,12 @@ and its 2D angles are not true 3D joint angles.
 | Label template and comparison with one label file (MAE, RMSE, bias, coverage) | Working; not yet used on real labels |
 | Differences between two annotators' labels | Working; not yet used on real labels |
 | Reviewer decisions, locked references and ICC | Next |
-| MoveNet, YOLO-Pose, RTMPose, RF-DETR Keypoint | Planned, if feasible |
+| MoveNet Lightning v4 | Optional, real inference and paired comparison verified |
+| YOLO-Pose, RTMPose, RF-DETR Keypoint | Candidate models |
 | Participant, consent and trial management | Planned |
-| Annotation web page | Planned |
+| Annotation web page | Plain-frame annotation, versioned import and agreement |
 | Website: add a clip, watch the joints, see the angles | Working, on one computer, no login |
-| Reports | Planned |
+| Accuracy reports | Per-run and common-pair statistics, CSV/JSON and browser print |
 
 There are no accuracy results yet.
 
@@ -127,3 +128,31 @@ the `data/` and `outputs/` folders, but check before every commit.
 Python, [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker),
 [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and
 [FastAPI](https://fastapi.tiangolo.com/)
+
+### Web reference evaluation and model comparison
+
+To enable both pretrained models with Python 3.12, run `uv sync --locked --extra movenet`
+and `uv run --locked --extra movenet freethrow web`. The model files download on first
+inference. Rehearse each selected model before offline use. Each selection creates a
+separate local run and copy of the clip. Use coded filenames and a controlled workstation.
+
+Choose the actual hand, camera view, models and sampling rate. From **Clips**, open
+**Annotate plain frames** before inspecting any model results. Each annotator chooses
+original frames for the four phases and clicks visible shooting-side joints. Use **Use
+this frame** to retain a phase with no visible joints. Save separate coded versions.
+The plain-frame screen shows only that annotator's current marks.
+
+Compare two independent versions and have a reviewer settle the frames and points.
+Download the CSV, preserve its identity columns and import the settled CSV as a
+**Reviewed reference**. Every import creates a new version. Choose it for evaluation
+and optionally select other compatible completed runs. The source checksum, hand and
+view must match for multi-run comparison. For different camera views, evaluate each
+recording with its own independent labels. Reports can compare different sampling
+rates on the same source and retain both coverage denominators.
+
+Read common-pair MAE, RMSE and signed bias together with each model's coverage and
+sample size. Keypoint error is a distance in pixels. Download paired rows, summary
+CSV and the JSON with checkpoints, settings and reference version. Use the print
+button for a printable report or the browser's Save as PDF option. Reviewer codes
+are declarations on this local computer. A single clip cannot establish a model
+recommendation or a population accuracy result.

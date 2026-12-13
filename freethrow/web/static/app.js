@@ -93,7 +93,7 @@ function drawAngleList() {
 
 const STATES = { waiting: "Waiting", done: "Ready", failed: "Failed" };
 const stateText = (run) => STATES[run.state] ?? `Analysing, ${Math.round(run.progress * 100)}%`;
-const aboutText = (run) => `${run.hand === "right" ? "Right" : "Left"}-handed shot, added ${new Date(run.added).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
+const aboutText = (run) => `${run.model} · ${run.view} · ${run.hand === "right" ? "Right" : "Left"}-handed shot, added ${new Date(run.added).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
 
 async function drawRuns() {
   let runs;
@@ -110,6 +110,7 @@ async function drawRuns() {
     link.append(make("strong", run.name), make("span", aboutText(run), "small"), make("span", stateText(run), "state"));
     const item = make("li");
     item.append(link);
+    if (run.state === "done") { const annotate = make("a", "Annotate plain frames"); annotate.href = "research.html?run=" + run.id; item.append(annotate); }
     return item;
   }));
   $("no-runs").hidden = runs.length > 0;
@@ -130,13 +131,24 @@ $("show-pose").addEventListener("change", (event) => { $("photo-pose").style.dis
 // The page still works if the photo is not there.
 $("photo").querySelector("img").addEventListener("error", () => { $("photo").hidden = true; });
 
+fetch("/api/models").then(r=>r.json()).then(m=>{ $("movenet").disabled=!m.movenet; if(!m.movenet)$("model-hint").textContent="Enable MoveNet with uv sync --extra movenet"; }).catch(()=>{});
+
 $("add").addEventListener("submit", async (event) => {
   event.preventDefault();
   show("add-error", "");
   $("submit").disabled = true;
   $("submit").textContent = "Adding the clip…";
   try {
-    const run = await api("", { method: "POST", body: new FormData(event.target) });
+    const form = new FormData(event.target);
+    const models = form.getAll("models");
+    if (!models.length) throw Error("Select at least one model.");
+    const runs = [];
+    for (const model of models) {
+      form.set("model", model);
+      form.set("min_confidence", $("cut-"+model).value);
+      runs.push(await api("", {method:"POST", body:form}));
+    }
+    const run = runs[0];
     event.target.reset(); // also clears the consent box, so it is confirmed for every clip
     showFile();
     location.hash = `run=${run.id}`;
@@ -184,6 +196,10 @@ async function openRun(id) {
 }
 
 function showResult(id, result) {
+  $("research-link").href = "research.html?run=" + id;
+  const s = result.settings;
+  $("r-about").textContent = [s.model, s.hand+" hand", s.view, s.analysed_fps+" FPS",
+    "threshold "+s.min_confidence, s.processing_seconds == null ? "" : s.processing_seconds.toFixed(2)+" s processing"].filter(Boolean).join(" · ");
   frames = result.frames;
   current = 0;
   canvas.width = result.settings.width;

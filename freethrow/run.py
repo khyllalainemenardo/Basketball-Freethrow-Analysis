@@ -12,12 +12,13 @@ import numpy as np
 
 from freethrow.adapters import PoseAdapter
 from freethrow.adapters.mediapipe_pose import MediaPipePose
+from freethrow.adapters.movenet import MoveNetLightning
 from freethrow.measurements import METRICS, measure
 from freethrow.pose import FramePose, Keypoint
 from freethrow.provenance import file_checksum, write_json
 from freethrow.video import frame_step, inspect, read_frames
 
-ADAPTERS: dict[str, type[PoseAdapter]] = {"mediapipe": MediaPipePose}
+ADAPTERS: dict[str, type[PoseAdapter]] = {"mediapipe": MediaPipePose, "movenet": MoveNetLightning}
 
 BONES = (
     ("shoulder", "elbow"), ("elbow", "wrist"), ("shoulder", "hip"),
@@ -56,11 +57,13 @@ def analyze_clip(
     fps: float | None = None,
     min_confidence: float = 0.5,
     clip_name: str | None = None,
+    view: str = "unspecified",
     run_id: str | None = None,
     overlay: bool = True,
     on_frame: Callable[[int], None] = lambda frames: None,
 ) -> Summary:
     """Write keypoints.csv, measurements.csv, run.json and optionally overlay.mp4."""
+    total_started = time.perf_counter()
     source_stat = video.stat()
     info = inspect(video)
     step = frame_step(info.fps, fps)
@@ -137,6 +140,10 @@ def analyze_clip(
         raise ValueError("No frames were analysed")
     settings = {
         "schema_version": 2,
+        "view": view,
+        "definitions": "projected-v1",
+        "inference_seconds": inference_seconds,
+        "processing_seconds": time.perf_counter() - total_started,
         "run_id": run_id,
         "source_sha256": source_sha256,
         "adapter": model,

@@ -1,0 +1,379 @@
+"""Local reference collection and immutable evaluation snapshots."""
+
+import csv
+import json
+import math
+import re
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
+
+from freethrow.agreement import find_differences
+from freethrow.compare import compare, coverage_counts, load_run
+from freethrow.labels import JOINTS, PHASES, read_label_file
+from freethrow.provenance import result_directory, write_json
+from freethrow.video import frame_jpeg, inspect
+
+ID = r"^[a-f0-9]{32}$"
+
+
+class AgreementRequest(BaseModel):
+    first: str = Field(pattern=ID)
+    second: str = Field(pattern=ID)
+    max_pixels: float | None = Field(None, ge=0, allow_inf_nan=False)
+    max_degrees: float | None = Field(None, ge=0, allow_inf_nan=False)
+
+
+class Evaluation(BaseModel):
+    reference: str = Field(pattern=ID)
+    additional_runs: list[str] = Field(default_factory=list, max_length=8)
+
+
+def csv_file(path, rows):
+    with path.open("x", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def evaluate(run, reference):
+    comparison = compare(run, reference.frames)
+    counts = coverage_counts(comparison)
+    rows = []
+    for label in reference.frames:
+        for name in counts:
+            unit = "deg" if name in comparison.angles else "px"
+            if unit == "deg":
+                refs, estimates = comparison.angles[name]
+                ref, est = refs[label.phase], estimates.get(label.phase)
+                error = None if est is None or ref is None else est - ref
+                eligible = ref is not None
+            else:
+                dist = comparison.distances[name.removesuffix("_distance")]
+                ref = est = None
+                eligible = label.phase in dist
+                error = dist.get(label.phase)
+            sampled = label.source_frame in run.measurements
+            rows.append(
+                dict(
+                    phase=label.phase,
+                    frame=label.source_frame,
+                    measure=name,
+                    unit=unit,
+                    reference=ref,
+                    estimate=est,
+                    error=error,
+                    status=(
+                        "no reference"
+                        if not eligible
+                        else "skipped"
+                        if not sampled
+                        else "unavailable"
+                        if error is None
+                        else "paired"
+                    ),
+                )
+            )
+    return rows, counts
+
+
+def summarize(rows, counts):
+    summary = []
+    for measure, count in counts.items():
+        selected = [r for r in rows if r["measure"] == measure]
+        errors = [r["error"] for r in selected if r["error"] is not None]
+        n = len(errors)
+        summary.append(
+            dict(
+                measure=measure,
+                unit=selected[0]["unit"],
+                **count,
+                mae=sum(map(abs, errors)) / n if n else None,
+                rmse=math.sqrt(sum(e * e for e in errors) / n) if n else None,
+                bias=sum(errors) / n if n and selected[0]["unit"] != "px" else None,
+            )
+        )
+    return summary
+
+
+def comparable(first, other):
+    fields = (
+        "source_sha256",
+        "hand",
+        "view",
+        "width",
+        "height",
+        "source_fps",
+        "coordinate_system",
+        "angle_unit",
+        "definitions",
+        "metrics",
+    )
+    return first.get("view") in {"side", "oblique", "front"} and all(
+        first.get(k) is not None and first[k] == other.get(k) for k in fields
+    )
+
+
+def comparison_report(runs, ref):
+    """Each configuration has its own denominator. Errors use the shared phase/frame keys."""
+    results = [evaluate(run, ref) for run in runs]
+
+    def key(row):
+        return row["phase"], row["frame"], row["measure"]
+
+    valid_sets = [
+        {key(row) for row in rows if row["status"] == "paired"} for rows, _ in results
+    ]
+    common = set.intersection(*valid_sets)
+    rows_out, summary_out = [], []
+    for run, (rows, counts) in zip(runs, results):
+        config = {
+            "model": run.settings["model"],
+            "fps": run.settings["analysed_fps"],
+            "run_id": run.settings["run_id"],
+        }
+        for row in rows:
+            row.update(config, common_pair=key(row) in common)
+        for summary in summarize(rows, counts):
+            shared = [
+                r
+                for r in rows
+                if r["common_pair"] and r["measure"] == summary["measure"]
+            ]
+            errors = [r["error"] for r in shared]
+            n = len(errors)
+            summary_out.append(
+                summary
+                | config
+                | {
+                    "common_n": n,
+                    "common_mae": sum(map(abs, errors)) / n if n else None,
+                    "common_rmse": math.sqrt(sum(e * e for e in errors) / n)
+                    if n
+                    else None,
+                    "common_bias": sum(errors) / n
+                    if n and summary["unit"] != "px"
+                    else None,
+                    "inference_s": run.settings.get("inference_seconds"),
+                    "processing_s": run.settings.get("processing_seconds"),
+                }
+            )
+        rows_out.extend(rows)
+    return rows_out, summary_out
+
+
+def register(app, root, jobs, same_site):
+    router = APIRouter(
+        prefix="/api/research/{job_id}", dependencies=[Depends(same_site)]
+    )
+
+    def folder(job_id):
+        if (
+            not re.fullmatch(r"[a-f0-9]{12}", job_id)
+            or not (root / job_id / "run.json").is_file()
+        ):
+            raise HTTPException(404, "Completed run required")
+        return root / job_id
+
+    def saved(directory, section, key, filename):
+        if not re.fullmatch(ID, key):
+            raise HTTPException(404, "Unknown version")
+        path = directory / section / key / filename
+        if not path.is_file():
+            raise HTTPException(404, "Version is unavailable")
+        return path
+
+    @router.get("")
+    def overview(job_id: str):
+        directory = folder(job_id)
+        settings = json.loads((directory / "run.json").read_text())
+        refs = [
+            json.loads(p.read_text())
+            for p in sorted(directory.glob("references/*/meta.json"))
+            if re.fullmatch(ID, p.parent.name)
+        ]
+        reports = [
+            p.parent.name
+            for p in sorted(directory.glob("evaluations/*/report.json"))
+            if re.fullmatch(ID, p.parent.name)
+        ]
+        candidates = []
+        for path in root.glob("*/run.json"):
+            if path.parent != directory:
+                other = json.loads(path.read_text())
+                if comparable(settings, other):
+                    candidates.append(
+                        {
+                            "job": path.parent.name,
+                            "model": other["model"],
+                            "fps": other["analysed_fps"],
+                        }
+                    )
+        agreements = [
+            p.parent.name
+            for p in sorted(directory.glob("agreements/*/agreement.json"))
+            if re.fullmatch(ID, p.parent.name)
+        ]
+        return dict(
+            candidates=candidates,
+            agreements=agreements,
+            settings=settings,
+            references=refs,
+            reports=reports,
+            joints=JOINTS,
+            phases=PHASES,
+            frame_count=inspect(jobs.clip(job_id)).frame_count,
+        )
+
+    @router.get("/frame/{index}")
+    def source_frame(job_id: str, index: int):
+        folder(job_id)
+        if not 0 <= index < 2**31:
+            raise HTTPException(422, "Invalid source frame")
+        return Response(frame_jpeg(jobs.clip(job_id), index), media_type="image/jpeg")
+
+    @router.post("/references", status_code=201)
+    def store(
+        job_id: str,
+        file: Annotated[UploadFile, File()],
+        kind: Annotated[Literal["independent", "reviewed"], Form()],
+        code: Annotated[str, Form(pattern=r"^[a-zA-Z0-9_-]{1,48}$")],
+    ):
+        directory = folder(job_id)
+        settings = json.loads((directory / "run.json").read_text())
+        content = file.file.read(262145)
+        if len(content) > 262144:
+            raise HTTPException(413, "Reference CSV exceeds 256 KiB")
+        with result_directory(directory / "references") as (stage, dest):
+            path = stage / "labels.csv"
+            path.write_bytes(content)
+            ref = read_label_file(path, (settings["width"], settings["height"]))
+            if (
+                not ref.source_sha256
+                or ref.source_sha256 != settings.get("source_sha256")
+                or ref.hand != settings["hand"]
+            ):
+                raise ValueError(
+                    "Verified source checksum and matching shooting hand required"
+                )
+            for label in ref.frames:
+                if label.clip != settings["clip"]:
+                    raise ValueError("Reference clip name differs")
+                frame_jpeg(jobs.clip(job_id), label.source_frame)
+            meta = dict(
+                id=dest.name,
+                kind=kind,
+                code=code,
+                sha256=ref.sha256,
+                created=datetime.now(timezone.utc).isoformat(),
+            )
+            write_json(stage / "meta.json", meta)
+        return meta
+
+    @router.get("/references/{key}")
+    def download_ref(job_id: str, key: str):
+        return FileResponse(
+            saved(folder(job_id), "references", key, "labels.csv"),
+            filename=f"{key}.csv",
+        )
+
+    @router.post("/agreement")
+    def agreement(job_id: str, body: AgreementRequest):
+        directory = folder(job_id)
+        paths = [
+            saved(directory, "references", key, "labels.csv")
+            for key in (body.first, body.second)
+        ]
+        metas = [json.loads(p.with_name("meta.json").read_text()) for p in paths]
+        if (
+            any(m["kind"] != "independent" for m in metas)
+            or metas[0]["code"] == metas[1]["code"]
+        ):
+            raise ValueError(
+                "Choose independent versions from two different annotator codes"
+            )
+        rows = [
+            asdict(d)
+            for d in find_differences(*paths, body.max_pixels, body.max_degrees)
+        ]
+        with result_directory(directory / "agreements") as (stage, dest):
+            result = dict(
+                id=dest.name,
+                settings=body.model_dump(),
+                references=metas,
+                differences=rows,
+            )
+            write_json(stage / "agreement.json", result)
+        return result
+
+    @router.get("/agreements/{key}")
+    def saved_agreement(job_id: str, key: str):
+        return FileResponse(
+            saved(folder(job_id), "agreements", key, "agreement.json"),
+            filename=f"{key}_agreement.json",
+        )
+
+    @router.post("/evaluations")
+    def evaluation(job_id: str, body: Evaluation):
+        directory = folder(job_id)
+        labels = saved(directory, "references", body.reference, "labels.csv")
+        meta = json.loads(labels.with_name("meta.json").read_text())
+        ref = read_label_file(labels)
+        if meta["kind"] != "reviewed" or meta["sha256"] != ref.sha256:
+            raise ValueError("Choose an intact reviewer-declared reference version")
+        run = load_run(directory)
+        if (
+            ref.source_sha256 != run.settings.get("source_sha256")
+            or ref.hand != run.settings["hand"]
+        ):
+            raise ValueError("Reference source identity or shooting hand changed")
+        runs = [run]
+        for extra in body.additional_runs:
+            candidate = load_run(folder(extra))
+            if not comparable(run.settings, candidate.settings):
+                raise ValueError(
+                    "Select runs from the same verified source, known view, hand and measurement convention"
+                )
+            if any(
+                existing.settings["run_id"] == candidate.settings["run_id"]
+                for existing in runs
+            ):
+                raise ValueError("Duplicate run")
+            for frame in run.times_ms.keys() & candidate.times_ms.keys():
+                if abs(run.times_ms[frame] - candidate.times_ms[frame]) > 0.01:
+                    raise ValueError("Incompatible original frame timestamps")
+            runs.append(candidate)
+        rows, summary = comparison_report(runs, ref)
+        with result_directory(directory / "evaluations") as (stage, dest):
+            result = dict(
+                id=dest.name,
+                reference=meta,
+                settings=run.settings,
+                runs=[r.settings for r in runs],
+                rows=rows,
+                summary=summary,
+                recommendation="Insufficient reviewed study evidence and approved selection criteria for a model recommendation.",
+                limitation="Single-clip projected measurements. No population accuracy conclusion.",
+            )
+            csv_file(stage / "pairs.csv", rows)
+            csv_file(stage / "summary.csv", summary)
+            write_json(stage / "report.json", result)
+        return result
+
+    @router.get("/evaluations/{key}/{artifact}")
+    def artifact(
+        job_id: str,
+        key: str,
+        artifact: Literal["pairs.csv", "summary.csv", "report.json"],
+    ):
+        return FileResponse(
+            saved(folder(job_id), "evaluations", key, artifact),
+            filename=f"{key}_{artifact}",
+        )
+
+    app.include_router(router)

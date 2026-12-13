@@ -1,6 +1,7 @@
 """Web addresses of the local website. The work itself is in jobs.py and run.py."""
 
 import json
+from importlib.util import find_spec
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -8,7 +9,8 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi import Path as UrlPart
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, JSONResponse
+from freethrow.web import research
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -62,6 +64,10 @@ def create_app(root: Path) -> FastAPI:
             raise HTTPException(409, "This clip has no results")
         return status
 
+    @app.get("/api/models")
+    def models():
+        return {"mediapipe": True, "movenet": find_spec("ai_edge_litert") is not None}
+
     @app.get("/api/runs")
     def list_runs() -> list[dict]:
         return jobs.list()
@@ -70,13 +76,18 @@ def create_app(root: Path) -> FastAPI:
     def add_run(
         file: Annotated[UploadFile, File()],
         hand: Annotated[Literal["left", "right"], Form()],
+        model: Annotated[Literal["mediapipe", "movenet"], Form()] = "mediapipe",
+        view: Annotated[Literal["side","oblique","front","unspecified"], Form()] = "unspecified",
+        min_confidence: Annotated[float, Form(ge=0, le=1, allow_inf_nan=False)] = 0.5,
         consent: Annotated[bool, Form()] = False,
         fps: Annotated[Literal["", "30"], Form()] = "",
     ) -> dict:
         if not consent:  # FR-03: checked here too, not only in the page
             raise HTTPException(422, "Confirm the player's consent before adding the clip")
+        if not models()[model]:
+            raise HTTPException(422, "Install the movenet extra to enable MoveNet")
         try:
-            job_id = jobs.add(file.file, file.filename or "", hand, float(fps) if fps else None)
+            job_id = jobs.add(file.file, file.filename or "", hand, float(fps) if fps else None, model, view, min_confidence)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
         return find(job_id)
@@ -138,5 +149,10 @@ def create_app(root: Path) -> FastAPI:
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
 
+    @app.exception_handler(ValueError)
+    async def invalid_input(request, error):
+        return JSONResponse({"detail": str(error)}, status_code=422)
+
+    research.register(app, root, jobs, same_site)
     app.mount("/", StaticFiles(directory=STATIC, html=True))
     return app

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Reference evaluation</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      #surface {
+        position: relative;
+        width: fit-content;
+        max-width: 100%;
+      }
+      #plain {
+        display: block;
+        max-width: 100%;
+        max-height: 55vh;
+        cursor: crosshair;
+      }
+      #points {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      #points span {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        height: 0.65rem;
+        width: 0.65rem;
+        border: 2px solid white;
+        background: #a12a45;
+        border-radius: 50%;
+      }
+      section {
+        margin-block: 2rem;
+      }
+      .controls {
+        display: flex;
+        align-items: end;
+        gap: 0.7rem;
+        flex-wrap: wrap;
+      }
+      .controls label {
+        display: grid;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      td,
+      th {
+        padding: 0.35rem;
+        text-align: left;
+        border-bottom: 1px solid #ddd;
+      }
+      #report {
+        overflow: auto;
+      }
+      meter {
+        width: 5rem;
+      }
+      @media print {
+        body > *:not(main),
+        main > *:not(#report),
+        #report button,
+        #report a {
+          display: none;
+        }
+        #report {
+          overflow: visible;
+        }
+        table {
+          font-size: 8pt;
+          table-layout: fixed;
+        }
+        th,
+        td {
+          white-space: normal;
+          overflow-wrap: anywhere;
+          position: static;
+        }
+        meter {
+          max-width: 90%;
+        }
+        #report select {
+          display: none;
+        }
+        @page {
+          size: landscape;
+          margin: 10mm;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="band"><a href="/">Free-Throw Analysis</a></header>
+    <main class="band">
+      <h1>Reference evaluation</h1>
+      <p id="context"></p>
+      <p id="notice" role="status"></p>
+      <section>
+        <h2>Independent annotation</h2>
+        <p>
+          Use the plain source image. Choose the phase and original frame, then
+          click the shooting-side joint. Leave hidden joints empty.
+        </p>
+        <div class="controls">
+          <label>Phase<select id="phase"></select></label
+          ><label
+            >Source frame<input
+              type="number"
+              id="frame"
+              min="0"
+              value="0" /></label
+          ><label>Joint<select id="joint"></select></label
+          ><button id="mark-phase">Use this frame</button
+          ><button id="clear">Clear selected joint</button>
+        </div>
+        <div id="surface">
+          <img id="plain" alt="Unmarked source frame" />
+          <div id="points" aria-hidden="true"></div>
+        </div>
+        <p id="marked"></p>
+        <div class="controls">
+          <label
+            >Annotator code<input id="rater" required maxlength="48" /></label
+          ><button id="save">Save independent version</button>
+        </div>
+      </section>
+      <section>
+        <h2>Reference versions</h2>
+        <div class="controls">
+          <label
+            >Version type<select id="kind">
+              <option value="independent">Independent annotation</option>
+              <option value="reviewed">Reviewed reference</option>
+            </select></label
+          ><label>Annotator or reviewer code<input id="code" /></label
+          ><label
+            >Reference CSV<input type="file" id="csv" accept=".csv" /></label
+          ><button id="import">Import version</button>
+        </div>
+        <ul id="refs"></ul>
+      </section>
+      <section>
+        <h2>Annotator agreement</h2>
+        <div class="controls">
+          <select id="first" aria-label="First annotator"></select
+          ><select id="second" aria-label="Second annotator"></select
+          ><label
+            >Flag gap above (px)<input
+              id="max-px"
+              type="number"
+              min="0"
+              step="any" /></label
+          ><label
+            >Flag gap above (degrees)<input
+              id="max-deg"
+              type="number"
+              min="0"
+              step="any" /></label
+          ><button id="agree">Check agreement</button>
+        </div>
+        <div id="differences"></div>
+        <ul id="agreements"></ul>
+      </section>
+      <section>
+        <h2>Evaluate estimates</h2>
+        <div class="controls">
+          <label>Reviewed version<select id="reviewed"></select></label
+          ><label
+            >Additional compatible runs<select
+              multiple
+              id="others"
+            ></select></label
+          ><button id="evaluate">Evaluate</button
+          ><label>Saved report<select id="saved"></select></label
+          ><button id="load">Open report</button>
+        </div>
+      </section>
+      <section id="report"></section>
+    </main>
+    <script src="research.js"></script>
+  </body>
+</html>

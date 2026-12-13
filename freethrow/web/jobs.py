@@ -37,7 +37,8 @@ class Jobs:
         self._stopping = True
         self._worker.shutdown(cancel_futures=True)
 
-    def add(self, file: BinaryIO, name: str, hand: str, fps: float | None) -> str:
+    def add(self, file: BinaryIO, name: str, hand: str, fps: float | None,
+            model: str = "mediapipe", view: str = "unspecified", min_confidence: float = 0.5) -> str:
         """Save and check the clip, then queue it. Raises ValueError if it is unusable."""
         suffix = Path(name).suffix.lower()
         if suffix not in TYPES:
@@ -55,7 +56,7 @@ class Jobs:
             step = frame_step(info.fps, fps)
             job = {
                 "name": name,
-                "hand": hand,
+                "hand": hand, "model": model, "view": view, "min_confidence": min_confidence,
                 "fps": fps,
                 "added": datetime.now().astimezone().isoformat(timespec="seconds"),
                 "consent_confirmed": True,
@@ -80,7 +81,7 @@ class Jobs:
         try:
             analyze_clip(
                 clip, clip.parent, hand=job["hand"], fps=job["fps"], clip_name=job["name"],
-                overlay=False, on_frame=on_frame,
+                model=job["model"], view=job["view"], min_confidence=job["min_confidence"], overlay=False, on_frame=on_frame,
             )  # fmt: skip
         except Stopped:
             pass  # status() reports it as interrupted next time
@@ -112,6 +113,7 @@ class Jobs:
             state, error = "failed", "The website was closed before this finished. Add it again."
         return {
             "id": job_id, "name": job["name"], "hand": job["hand"], "added": job["added"],
+            "model": job.get("model", "mediapipe"), "view": job.get("view", "unspecified"),
             "state": state, "progress": progress or 0, "error": error,
         }  # fmt: skip
 

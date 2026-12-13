@@ -13,6 +13,9 @@ dependencies = [
     "uvicorn>=0.56.0",
 ]
 
+[project.optional-dependencies]
+movenet = ["ai-edge-litert==2.4.1"]
+
 [project.scripts]
 freethrow = "freethrow.cli:main"
 

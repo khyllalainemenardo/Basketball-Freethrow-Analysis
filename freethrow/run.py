@@ -1,11 +1,11 @@
 """Run a pose model on one clip and save what it measured."""
 
 import csv
-import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 import cv2
 import numpy as np
@@ -14,6 +14,7 @@ from freethrow.adapters import PoseAdapter
 from freethrow.adapters.mediapipe_pose import MediaPipePose
 from freethrow.measurements import METRICS, measure
 from freethrow.pose import FramePose, Keypoint
+from freethrow.provenance import file_checksum, write_json
 from freethrow.video import frame_step, inspect, read_frames
 
 ADAPTERS: dict[str, type[PoseAdapter]] = {"mediapipe": MediaPipePose}
@@ -55,16 +56,25 @@ def analyze_clip(
     fps: float | None = None,
     min_confidence: float = 0.5,
     clip_name: str | None = None,
+    run_id: str | None = None,
     overlay: bool = True,
     on_frame: Callable[[int], None] = lambda frames: None,
 ) -> Summary:
     """Write keypoints.csv, measurements.csv, run.json and optionally overlay.mp4."""
+    source_stat = video.stat()
     info = inspect(video)
     step = frame_step(info.fps, fps)
     out.mkdir(parents=True, exist_ok=True)
-    # Remove results of an earlier run, so old numbers cannot be mistaken for new ones.
-    for old in (out / "run.json", *out.glob("comparison_*.csv")):
-        old.unlink(missing_ok=True)
+    if hand not in ("left", "right") or not 0 <= min_confidence <= 1:
+        raise ValueError("Choose a shooting hand and a finite confidence threshold from 0 to 1")
+    # An exclusive reservation protects direct callers and concurrent or interrupted runs.
+    artifacts = ("run.json", "keypoints.csv", "measurements.csv", "overlay.mp4")
+    if any((out / name).exists() for name in artifacts):
+        raise ValueError("Results already exist here. Choose a new analysis directory.")
+    with (out / ".analysis-id").open("x") as reservation:
+        run_id = run_id or uuid4().hex
+        reservation.write(run_id)
+    source_sha256 = file_checksum(video)
 
     adapter = ADAPTERS[model]()
     writer = None
@@ -80,11 +90,11 @@ def analyze_clip(
             if not writer.isOpened():
                 raise RuntimeError("OpenCV could not create the overlay video")
         with (
-            open(out / "keypoints.csv", "w", newline="") as kp_file,
-            open(out / "measurements.csv", "w", newline="") as ms_file,
+            open(out / "keypoints.csv", "x", newline="") as kp_file,
+            open(out / "measurements.csv", "x", newline="") as ms_file,
         ):
             keypoint_rows, measurement_rows = csv.writer(kp_file), csv.writer(ms_file)
-            keypoint_rows.writerow(["source_frame", "time_ms", "joint", "x_px", "y_px", "confidence"])
+            keypoint_rows.writerow(["source_frame", "time_ms", "joint", "x_px", "y_px", "confidence", "usable"])
             measurement_rows.writerow(["source_frame", "time_ms", *METRICS])
 
             for source_frame, time_ms, image in read_frames(video, step):
@@ -92,7 +102,7 @@ def analyze_clip(
                 pose = FramePose(source_frame, time_ms, adapter.infer(image, time_ms))
                 inference_seconds += time.perf_counter() - started
 
-                joints = pose.shooting_side(hand, min_confidence)
+                joints = pose.shooting_side(hand, min_confidence, (info.width, info.height))
                 values = measure(joints)
                 frames += 1
                 for metric, value in values.items():
@@ -102,7 +112,8 @@ def analyze_clip(
                 # Raw output keeps every joint, including low-confidence ones (FR-11).
                 for joint, p in pose.keypoints.items():
                     keypoint_rows.writerow(
-                        [*stamp, joint, f"{p.x:.2f}", f"{p.y:.2f}", f"{p.confidence:.4f}"]
+                        [*stamp, joint, float(p.x), float(p.y), float(p.confidence),
+                         int(p.usable(min_confidence, (info.width, info.height)))]
                     )
                 measurement_rows.writerow(
                     [*stamp, *("NA" if v is None else f"{v:.2f}" for v in values.values())]
@@ -117,7 +128,26 @@ def analyze_clip(
         adapter.close()
 
     # Written last, so a run that failed halfway has no run.json (NFR-R02).
+    after = video.stat()
+    if (source_stat.st_ino, source_stat.st_size, source_stat.st_mtime_ns) != (
+        after.st_ino, after.st_size, after.st_mtime_ns
+    ):
+        raise ValueError("Source video changed during analysis. Start a new run.")
+    if not frames:
+        raise ValueError("No frames were analysed")
     settings = {
+        "schema_version": 2,
+        "run_id": run_id,
+        "source_sha256": source_sha256,
+        "adapter": model,
+        "model_details": getattr(adapter, "model_details", {}),
+        "requested_fps": fps,
+        "analysed_fps": info.fps / step,
+        "frames_analysed": frames,
+        "overlay": overlay,
+        "coordinate_system": "original image pixels, origin top left",
+        "angle_unit": "degrees",
+        "metrics": list(METRICS),
         "clip": clip_name or video.name,
         "model": adapter.name,
         "hand": hand,
@@ -127,5 +157,6 @@ def analyze_clip(
         "width": info.width,
         "height": info.height,
     }
-    (out / "run.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
+    write_json(out / ".run-pending.json", settings)
+    (out / ".run-pending.json").rename(out / "run.json")
     return Summary(settings, frames, 1000 * inference_seconds / frames, measured)

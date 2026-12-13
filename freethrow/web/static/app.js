@@ -151,6 +151,8 @@ $("add").addEventListener("submit", async (event) => {
 
 const video = $("video");
 const canvas = $("skeleton");
+const preview = $("frame-preview");
+let frameMode = false;
 let timer = 0;
 let opened = null; // id of the clip on screen
 let frames = [];
@@ -188,6 +190,11 @@ function showResult(id, result) {
   canvas.height = result.settings.height;
   $("r-done").hidden = false;
   $("video-error").hidden = true;
+  frameMode = false;
+  video.hidden = false;
+  preview.hidden = true;
+  canvas.hidden = false;
+  $("play").disabled = false;
   video.src = `/api/runs/${id}/clip`;
   $("get-angles").href = `/api/runs/${id}/measurements.csv`;
   $("get-joints").href = `/api/runs/${id}/keypoints.csv`;
@@ -217,6 +224,14 @@ function showFrame(index) {
   $("prev").disabled = index === 0;
   $("next").disabled = index === frames.length - 1;
 
+  if (frameMode) {
+    const path = `/api/runs/${opened}/frames/${frame.frame}.jpg`;
+    if (preview.getAttribute("src") !== path) {
+      preview.hidden = true;
+      canvas.hidden = true;
+      preview.src = path;
+    }
+  }
   const pen = canvas.getContext("2d");
   pen.clearRect(0, 0, canvas.width, canvas.height);
   if ($("show-skeleton").checked) {
@@ -250,21 +265,40 @@ function seek(index) {
   index = Math.max(0, Math.min(frames.length - 1, index));
   video.pause();
   // Aim slightly inside the frame, because seeking to its exact start can show the one before.
-  video.currentTime = frames[index].time_ms / 1000 + 0.002;
+  if (!frameMode) video.currentTime = frames[index].time_ms / 1000 + 0.002;
   showFrame(index);
 }
 
 // Keep the joints on the picture that is really on screen.
 if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
   const onFrame = (_, { mediaTime }) => {
-    if (frames.length) showFrame(nearest(mediaTime * 1000));
+    if (!frameMode && frames.length) showFrame(nearest(mediaTime * 1000));
     video.requestVideoFrameCallback(onFrame);
   };
   video.requestVideoFrameCallback(onFrame);
 } else {
-  video.addEventListener("timeupdate", () => { if (frames.length) showFrame(nearest(video.currentTime * 1000)); });
+  video.addEventListener("timeupdate", () => { if (!frameMode && frames.length) showFrame(nearest(video.currentTime * 1000)); });
 }
-video.addEventListener("error", () => { if (opened) $("video-error").hidden = false; });
+video.addEventListener("error", () => {
+  if (!opened || !frames.length || video.getAttribute("src") !== `/api/runs/${opened}/clip`) return;
+  frameMode = true;
+  video.hidden = true;
+  $("play").disabled = true;
+  show("video-error", "Video playback is unavailable. Use the frame controls to review the available estimates.");
+  showFrame(current);
+});
+preview.addEventListener("load", () => {
+  if (!frameMode || !opened || !frames.length) return;
+  preview.hidden = false;
+  canvas.hidden = false;
+  show("video-error", "Frame review mode. Use the frame controls to inspect each estimate.");
+});
+preview.addEventListener("error", () => {
+  if (!frameMode) return;
+  preview.hidden = true;
+  canvas.hidden = true;
+  show("video-error", "This frame could not be displayed. Its available estimates are listed below.");
+});
 $("play").addEventListener("click", () => (video.paused ? video.play().catch(() => {}) : video.pause()));
 for (const event of ["play", "pause", "emptied"]) {
   video.addEventListener(event, () => { $("play").textContent = video.paused ? "Play" : "Pause"; });
@@ -346,6 +380,9 @@ $("numbers").addEventListener("toggle", () => {
 });
 
 function closeVideo() {
+  frameMode = false;
+  preview.removeAttribute("src");
+  preview.hidden = true;
   video.pause();
   video.removeAttribute("src");
   video.load(); // lets go of the file, so Windows can delete it

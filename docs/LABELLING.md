@@ -6,10 +6,10 @@ each clip **separately**, without looking at each other's file or at `overlay.mp
 ## 1. Make your label file
 
 ```
-uv run freethrow template path/to/clip.mp4 --annotator A
+uv run freethrow template path/to/clip.mp4 --annotator A --hand right
 ```
 
-The second member uses `--annotator B`. Use coded names. This creates, inside
+Use the actual shooting hand. The second member uses `--annotator B` with the same hand. Use coded names. This creates, inside
 `data/labels/<clip name>/`:
 
 - `frames/` – every frame as a picture, with nothing drawn on it
@@ -58,14 +58,19 @@ a "To settle" list. Neither person is treated as correct.
 - Keep `A.csv` and `B.csv` as they were. If you need to label again, copy the old files
   somewhere safe first. The original disagreement is part of our results.
 
-The reviewer then makes a third file, for example `final.csv`, with the settled
-values. Use that one to compare with the model.
+The reviewer makes a third file, for example `final.csv`, with the settled values.
+Preserve its clip, source SHA-256, hand, width and height columns. Give this reviewed
+revision a code such as `pilot-v1` and pass the code to `compare`. The report records
+that declaration and a checksum of the exact CSV bytes. Keep the original reviewed file.
+A legacy CSV without identity metadata is marked unverified. Known source or side
+mismatches stop comparison and agreement. For existing unverified frame directories,
+use a fresh template output parent.
 
 ## 5. Compare with the model
 
 ```
 uv run freethrow analyze path/to/clip.mp4 --hand right
-uv run freethrow compare outputs/<run folder> data/labels/<clip name>/final.csv
+uv run freethrow compare outputs/<run folder> data/labels/<clip name>/final.csv --reviewed-version pilot-v1
 ```
 
 | Result | Meaning |
@@ -74,9 +79,16 @@ uv run freethrow compare outputs/<run folder> data/labels/<clip name>/final.csv
 | `MAE` | Average size of the error |
 | `RMSE` | Like MAE, but large errors count more |
 | `Bias` | Positive: the model measures too high. Negative: too low |
-| `Coverage` | How many labelled frames the model gave a value for |
+| Eligible | Labelled phases with a usable reference for this measure |
+| Sampled / skipped | Eligible phases on retained / omitted source frames |
+| Measured / unavailable | Sampled eligible phases with / without a valid estimate |
+| Overall / sampled coverage | Measured divided by all eligible / sampled eligible, as percentages. A zero denominator gives NA. |
 
-Details for every key frame are saved as `comparison_final.csv` in the run folder.
+Each comparison publishes `pairs.csv`, `comparison.json` and `summary.txt` under
+`<run>/comparisons/<id>/`. Each agreement publishes its CSV and `agreement.json`
+under `<label folder>/agreement/<id>/`. Re-running creates a new directory.
+For old runs with only four decimal places of confidence, reanalysis from the source
+restores precision. The reader omits joints whose original cutoff decision is ambiguous.
 
 ## Limits for now
 

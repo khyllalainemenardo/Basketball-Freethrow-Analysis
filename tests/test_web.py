@@ -134,3 +134,88 @@ def test_other_websites_are_refused(client, clip):
 
 def test_home_page_loads(client):
     assert "Free-Throw Analysis" in client.get("/").text
+
+
+def test_origin_on_delete_and_frame_preview(client, clip):
+    response = send(client, clip, headers={"origin": "http://127.0.0.1"}, **GOOD)
+    job_id = response.json()["id"]
+    assert wait(client, job_id)["state"] == "done"
+    route = f"/api/runs/{job_id}"
+    jpeg = client.get(route + "/frames/2.jpg")
+    assert jpeg.status_code == 200 and jpeg.headers["content-type"] == "image/jpeg"
+    assert cv2.imdecode(np.frombuffer(jpeg.content, np.uint8), cv2.IMREAD_COLOR).shape == (80, 100, 3)
+    assert jpeg.headers["cache-control"] == "no-store"
+    assert jpeg.headers["cross-origin-resource-policy"] == "same-origin"
+    assert client.get(route + "/frames/6.jpg").status_code == 404
+    for origin in ("null", "https://127.0.0.1", "http://127.0.0.1:9999"):
+        assert client.delete(route, headers={"origin": origin}).status_code == 403
+    assert client.get(route).status_code == 200
+    assert client.delete(route, headers={"origin": "http://127.0.0.1"}).status_code == 204
+
+
+def test_threshold_round_trip_and_analysis_provenance(client, clip, tmp_path, monkeypatch):
+    import csv
+    import hashlib
+    import json
+
+    from freethrow.compare import load_run
+    from freethrow.labels import write_template
+    from freethrow.run import analyze_clip
+
+    def boundary(self, image, time_ms):
+        joints = {f"right_{name}": Keypoint(50, 10 * i, 0.9) for i, name in enumerate(JOINTS)}
+        confidence = 0.49999999 if time_ms == 0 else 0.5
+        joints["right_wrist"] = Keypoint(99.9999999, 20, confidence)
+        return joints
+
+    monkeypatch.setattr(FakePose, "infer", boundary)
+    job_id = send(client, clip, **GOOD).json()["id"]
+    assert wait(client, job_id)["state"] == "done"
+    url = f"/api/runs/{job_id}"
+    result = client.get(url + "/result").json()
+    rows = list(csv.DictReader(client.get(url + "/keypoints.csv").text.splitlines()))
+    wrists = [row for row in rows if row["joint"] == "right_wrist"]
+    assert [row["usable"] for row in wrists[:2]] == ["0", "1"]
+    assert float(wrists[0]["confidence"]) == 0.49999999
+    assert float(wrists[1]["x_px"]) == 99.9999999
+    first, second = result["frames"][:2]
+    assert "wrist" not in first["joints"] and first["angles"]["elbow_angle"] is None
+    assert second["joints"]["wrist"] == [99.9999999, 20] and second["angles"]["elbow_angle"] is not None
+    folder = tmp_path / "web" / job_id
+    loaded = load_run(folder)
+    assert "wrist" not in loaded.joints[0] and "wrist" in loaded.joints[1]
+    settings = json.loads((folder / "run.json").read_text())
+    assert settings["source_sha256"] == hashlib.sha256(clip).hexdigest()
+    assert settings["run_id"] and settings["model"] == "fake" and settings["min_confidence"] == 0.5
+    assert settings["hand"] == "right" and settings["analysed_fps"] == 30
+    original = (folder / "keypoints.csv").read_bytes()
+    with pytest.raises(ValueError, match="already exist"):
+        analyze_clip(folder / "clip.mp4", folder, hand="left")
+    assert (folder / "keypoints.csv").read_bytes() == original
+    template = write_template(folder / "clip.mp4", "A", tmp_path / "labels", "right")
+    with template.open() as stream:
+        label = next(csv.DictReader(stream))
+    assert label["source_sha256"] == settings["source_sha256"] and label["hand"] == "right"
+    assert (label["width"], label["height"]) == ("100", "80")
+    different = tmp_path / "different.mp4"
+    different.write_bytes(clip + b"different source bytes")
+    with pytest.raises(ValueError, match="different or unverified source"):
+        write_template(different, "B", tmp_path / "labels", "right")
+
+
+def test_preview_uses_original_indices_after_downsampling(client, tmp_path):
+    path = tmp_path / "levels.mp4"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 60, (100, 80))
+    assert writer.isOpened()
+    for level in (10, 50, 90, 130, 170, 210):
+        writer.write(np.full((80, 100, 3), level, np.uint8))
+    writer.release()
+    job_id = send(client, path.read_bytes(), fps="30", **GOOD).json()["id"]
+    assert wait(client, job_id)["state"] == "done"
+    route = f"/api/runs/{job_id}/frames"
+    assert client.get(route + "/1.jpg").status_code == 404
+    for source, expected in ((0, 10), (2, 90), (4, 170)):
+        response = client.get(f"{route}/{source}.jpg")
+        assert response.status_code == 200
+        decoded = cv2.imdecode(np.frombuffer(response.content, np.uint8), cv2.IMREAD_GRAYSCALE)
+        assert np.mean(decoded) == pytest.approx(expected, abs=6)

@@ -9,9 +9,10 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from freethrow.labels import PHASES, read_labels
+from freethrow.labels import PHASES, LabelFile, check_identity, read_label_file
 from freethrow.measurements import METRICS, measure
 from freethrow.pose import JOINTS
+from freethrow.provenance import result_directory, write_json
 
 
 @dataclass(frozen=True)
@@ -31,9 +32,27 @@ def find_differences(
     max_pixels: float | None = None,
     max_degrees: float | None = None,
 ) -> list[Difference]:
+    first, second, _ = _label_pair(first_file, second_file)
+    return _differences(first, second, max_pixels, max_degrees)
+
+
+def _label_pair(first_file: Path, second_file: Path) -> tuple[LabelFile, LabelFile, str]:
     if first_file.resolve() == second_file.resolve():
         raise ValueError("Give two different label files")
-    first, second = ({r.phase: r for r in read_labels(f)} for f in (first_file, second_file))
+    first = read_label_file(first_file)
+    second = read_label_file(second_file, first.size)
+    if first.size is None and second.size:
+        first = read_label_file(first_file, second.size)
+    identity = check_identity(first.source_sha256, second.source_sha256, first.hand, second.hand)
+    return first, second, identity
+
+
+def _differences(first_labels: LabelFile, second_labels: LabelFile,
+                 max_pixels: float | None, max_degrees: float | None) -> list[Difference]:
+    for limit in (max_pixels, max_degrees):
+        if limit is not None and (not math.isfinite(limit) or limit < 0):
+            raise ValueError("Agreement limits must be finite and nonnegative")
+    first, second = ({r.phase: r for r in labels.frames} for labels in (first_labels, second_labels))
     clips = {label.clip for label in (*first.values(), *second.values())}
     if len(clips) > 1:
         raise ValueError(f"The labels are for different clips: {', '.join(sorted(clips))}")
@@ -98,19 +117,25 @@ def _table(title: str, names: tuple[str, ...], differences: list[Difference]) ->
 def agree_files(
     first_file: Path, second_file: Path, max_pixels: float | None, max_degrees: float | None
 ) -> str:
-    differences = find_differences(first_file, second_file, max_pixels, max_degrees)
+    first, second, identity = _label_pair(first_file, second_file)
+    differences = _differences(first, second, max_pixels, max_degrees)
     a, b = first_file.stem, second_file.stem
 
-    out = first_file.parent / "agreement" / f"{a}_vs_{b}.csv"
-    out.parent.mkdir(exist_ok=True)
-    with open(out, "w", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
-        writer.writerow(["phase", "measure", "unit", "first", "second", "difference", "note"])
-        for d in differences:
-            size = "NA" if d.size is None else f"{d.size:.2f}"
-            writer.writerow([d.phase, d.measure, d.unit, d.first, d.second, size, d.note])
+    with result_directory(first_file.parent / "agreement") as (staging, destination):
+        out = destination / f"{a}_vs_{b}.csv"
+        write_json(staging / "agreement.json", {
+            "agreement_id": destination.name, "first": first.record(first_file),
+            "second": second.record(second_file), "identity_check": identity,
+            "max_pixels": max_pixels, "max_degrees": max_degrees,
+        })
+        with open(staging / out.name, "x", newline="", encoding="utf-8") as file:
+            writer = csv.writer(file)
+            writer.writerow(["phase", "measure", "unit", "first", "second", "difference", "note"])
+            for d in differences:
+                size = "NA" if d.size is None else f"{d.size:.2f}"
+                writer.writerow([d.phase, d.measure, d.unit, d.first, d.second, size, d.note])
 
-    lines = [f"First: {first_file}", f"Second: {second_file}", ""]
+    lines = [f"First: {first_file}", f"Second: {second_file}", identity, ""]
     lines.append(f"{'Frame chosen':<24}{'First':>8}{'Second':>8}{'Gap':>6}")
     for d in differences:
         if d.measure == "frame":

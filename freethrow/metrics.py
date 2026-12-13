@@ -14,7 +14,7 @@ Series = Mapping[Hashable, float | None]
 
 
 def _valid_keys(series: Series) -> set[Hashable]:
-    return {key for key, value in series.items() if value is not None}
+    return {key for key, value in series.items() if value is not None and math.isfinite(value)}
 
 
 def common_keys(reference: Series, *models: Series) -> set[Hashable]:
@@ -58,6 +58,8 @@ def coverage(reference: Series, estimate: Series) -> float:
 
 def normalized_error(reference: Keypoint, estimate: Keypoint, scale_px: float) -> float:
     """Keypoint distance divided by the person's size in pixels. Average it for NME."""
-    if scale_px <= 0:
+    if not math.isfinite(scale_px) or scale_px <= 0:
         raise ValueError("scale_px must be positive")
+    if not (reference.usable() and estimate.usable()):
+        raise ValueError("Keypoints must have valid pixel coordinates and confidence")
     return math.hypot(estimate.x - reference.x, estimate.y - reference.y) / scale_px

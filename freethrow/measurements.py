@@ -13,20 +13,26 @@ METRICS = ("knee_flexion", "hip_flexion", "elbow_angle", "shoulder_angle", "fore
 
 def _angle_between(u: tuple[float, float], v: tuple[float, float]) -> float | None:
     lengths = math.hypot(*u) * math.hypot(*v)
-    if lengths == 0:
+    if not math.isfinite(lengths) or lengths == 0:
         return None
     cosine = (u[0] * v[0] + u[1] * v[1]) / lengths
+    if not math.isfinite(cosine):
+        return None
     # Rounding can push this slightly past 1, which would crash acos.
     return math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
 
 
 def internal_angle(a: Keypoint, joint: Keypoint, b: Keypoint) -> float | None:
     """Angle at `joint` between the lines to `a` and `b`, from 0 to 180 degrees."""
+    if not all(point.usable() for point in (a, joint, b)):
+        return None
     return _angle_between((a.x - joint.x, a.y - joint.y), (b.x - joint.x, b.y - joint.y))
 
 
-def measure(joints: dict[str, Keypoint]) -> dict[str, float | None]:
+def measure(joints: dict[str, Keypoint], size: tuple[int, int] | None = None) -> dict[str, float | None]:
     """Compute every metric from the shooting-side joints of one frame."""
+
+    joints = {name: p for name, p in joints.items() if p.usable(size=size)}
 
     def angle(a: str, joint: str, b: str) -> float | None:
         if not {a, joint, b} <= joints.keys():

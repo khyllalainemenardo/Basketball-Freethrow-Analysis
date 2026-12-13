@@ -6,10 +6,11 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from freethrow.labels import LabelledFrame, read_labels
+from freethrow.labels import LabelledFrame, check_identity, read_label_file
 from freethrow.measurements import METRICS, measure
-from freethrow.metrics import Series, bias, common_keys, coverage, mae, rmse
+from freethrow.metrics import Series, bias, common_keys, mae, rmse
 from freethrow.pose import JOINTS, Keypoint
+from freethrow.provenance import result_directory, write_json
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,11 @@ def load_run(folder: Path) -> Run:
         raise ValueError(f"{folder} has no run.json; run 'freethrow analyze' on the clip again")
     settings = json.loads(settings_file.read_text(encoding="utf-8"))
 
+    size = (settings["width"], settings["height"])
+    threshold = settings["min_confidence"]
+    if not 0 <= threshold <= 1:
+        raise ValueError("Run contains an invalid confidence threshold")
+    legacy_confidence = settings.get("schema_version", 1) < 2
     times, measurements, joints = {}, {}, {}
     with open(folder / "measurements.csv", newline="") as file:
         for row in csv.DictReader(file):
@@ -45,25 +51,38 @@ def load_run(folder: Path) -> Run:
         for row in csv.DictReader(file):
             hand, joint = row["joint"].split("_", 1)
             point = Keypoint(float(row["x_px"]), float(row["y_px"]), float(row["confidence"]))
-            if hand == settings["hand"] and point.confidence >= settings["min_confidence"]:
+            # Old writers rounded visibility to four decimals. At the cutoff the original
+            # decision cannot be recovered. Omit ambiguous joints from scientific comparisons.
+            ambiguous = legacy_confidence and point.confidence - 0.00005 < threshold <= point.confidence
+            if row.get("usable") == "0":
+                continue
+            if hand == settings["hand"] and not ambiguous and point.usable(threshold, size):
                 joints[int(row["source_frame"])][joint] = point
+    for frame, angles in measurements.items():
+        possible = measure(joints[frame])
+        for metric, value in angles.items():
+            if value is None or not 0 <= value <= 180 or possible[metric] is None:
+                angles[metric] = None
     return Run(settings, times, measurements, joints)
 
 
 def compare(run: Run, labels: list[LabelledFrame]) -> Comparison:
     """Pair labels and estimates at exactly the same source frame."""
+    size = (run.settings["width"], run.settings["height"])
     for label in labels:
+        if any(not point.usable(size=size) for point in label.joints.values()):
+            raise ValueError(f"{label.phase}: invalid reference point for run dimensions {size}")
         if label.clip != run.settings["clip"]:
             raise ValueError(
                 f"The labels are for '{label.clip}' but the run is for '{run.settings['clip']}'"
             )
     matched = [label for label in labels if label.source_frame in run.measurements]
     # Both sides use the same angle formulas, so only the joint positions differ.
-    reference = {label.phase: measure(label.joints) for label in matched}
+    reference = {label.phase: measure(label.joints) for label in labels}
 
     angles = {
         metric: (
-            {label.phase: reference[label.phase][metric] for label in matched},
+            {label.phase: reference[label.phase][metric] for label in labels},
             {label.phase: run.measurements[label.source_frame][metric] for label in matched},
         )
         for metric in METRICS
@@ -71,9 +90,9 @@ def compare(run: Run, labels: list[LabelledFrame]) -> Comparison:
     distances: dict[str, Series] = {}
     for joint in JOINTS:
         distances[joint] = {}
-        for label in matched:
+        for label in labels:
             if joint in label.joints:
-                point, estimate = label.joints[joint], run.joints[label.source_frame].get(joint)
+                point, estimate = label.joints[joint], run.joints.get(label.source_frame, {}).get(joint)
                 distances[joint][label.phase] = (
                     None
                     if estimate is None
@@ -95,14 +114,13 @@ def write_pairs(path: Path, comparison: Comparison, labels: list[LabelledFrame])
         )
         for label in labels:
             start = [label.phase, label.source_frame]
-            if label in comparison.not_analysed:
-                writer.writerow([*start, "all", "", "NA", "NA", "NA", "frame not analysed"])
-                continue
+            skipped = label in comparison.not_analysed
             for metric, (reference, model) in comparison.angles.items():
-                expected, actual = reference[label.phase], model[label.phase]
+                expected, actual = reference[label.phase], model.get(label.phase)
                 error = None if expected is None or actual is None else actual - expected
                 status = (
-                    "no label" if expected is None else "no estimate" if actual is None else "ok"
+                    "no label" if expected is None else "frame not analysed" if skipped
+                    else "no estimate" if actual is None else "ok"
                 )
                 writer.writerow(
                     [*start, metric, "deg", text(expected), text(actual), text(error), status]
@@ -111,26 +129,45 @@ def write_pairs(path: Path, comparison: Comparison, labels: list[LabelledFrame])
                 distance = series.get(label.phase)
                 status = (
                     "no label" if label.phase not in series
+                    else "frame not analysed" if skipped
                     else "no estimate" if distance is None else "ok"
                 )  # fmt: skip
                 # A label is a position, so only the distance is meaningful here.
                 writer.writerow([*start, f"{joint}_distance", "px", "", "", text(distance), status])
 
 
+def coverage_counts(comparison: Comparison) -> dict[str, dict]:
+    skipped_phases = {label.phase for label in comparison.not_analysed}
+
+    def counts(eligible: set, measured: set) -> dict:
+        skipped = len(eligible & skipped_phases)
+        sampled = len(eligible) - skipped
+        valid = len(eligible & measured)
+        return {
+            "eligible": len(eligible), "sampled": sampled, "measured": valid,
+            "skipped": skipped, "unavailable": sampled - valid,
+            "overall_percent": 100 * valid / len(eligible) if eligible else None,
+            "sampled_percent": 100 * valid / sampled if sampled else None,
+        }
+
+    results = {metric: counts(common_keys(ref), common_keys(ref, model))
+               for metric, (ref, model) in comparison.angles.items()}
+    for joint, distances in comparison.distances.items():
+        results[f"{joint}_distance"] = counts(set(distances), common_keys(distances))
+    return results
+
+
 def report(comparison: Comparison) -> str:
-    """Build the summary tables. n is the number of pairs behind each row."""
-    lines = [f"{'Angle (degrees)':<24}{'n':>3}{'MAE':>8}{'RMSE':>8}{'Bias':>8}{'Coverage':>10}"]
+    """Error uses valid pairs. Coverage counts each eligible reference phase once per measure."""
+    lines = [f"{'Angle (degrees)':<24}{'n':>3}{'MAE':>8}{'RMSE':>8}{'Bias':>8}"]
     for metric, (reference, model) in comparison.angles.items():
-        if not common_keys(reference):
-            lines.append(f"{metric:<24}{0:>3}   no usable label")
-            continue
         keys = common_keys(reference, model)
-        covered = f"{coverage(reference, model):>9.0f}%"
         if keys:
             values = (f(reference, model, keys) for f in (mae, rmse, bias))
-            lines.append(f"{metric:<24}{len(keys):>3}{''.join(f'{v:>8.1f}' for v in values)}{covered}")
+            lines.append(f"{metric:<24}{len(keys):>3}{''.join(f'{v:>8.1f}' for v in values)}")
         else:
-            lines.append(f"{metric:<24}{0:>3}{'NA':>8}{'NA':>8}{'NA':>8}{covered}")
+            reason = "no usable label" if not common_keys(reference) else "no valid pair"
+            lines.append(f"{metric:<24}{0:>3}      NA      NA      NA  {reason}")
 
     lines += ["", f"{'Joint (pixels)':<24}{'n':>3}{'Mean':>8}{'Worst':>8}"]
     for joint, series in comparison.distances.items():
@@ -140,21 +177,44 @@ def report(comparison: Comparison) -> str:
             lines.append(f"{joint:<24}{len(found):>3}{mean:>8.1f}{max(found):>8.1f}")
         else:
             lines.append(f"{joint:<24}{0:>3}{'NA':>8}{'NA':>8}")
+    lines += ["", "Coverage by measure (unavailable = sampled eligible without a valid estimate)",
+              "Measure                   Eligible Sampled Measured Skipped Unavailable Overall% Sampled%"]
+    for name, row in coverage_counts(comparison).items():
+        counts = [row[key] for key in ("eligible", "sampled", "measured", "skipped", "unavailable")]
+        rates = ["NA" if row[key] is None else f"{row[key]:.1f}" for key in ("overall_percent", "sampled_percent")]
+        lines.append(f"{name:<25}" + "".join(f"{n:>8}" for n in counts + rates))
     return "\n".join(lines)
 
 
-def compare_files(run_folder: Path, labels_file: Path) -> str:
+def compare_files(run_folder: Path, labels_file: Path, reviewed_version: str | None = None) -> str:
     run = load_run(run_folder)
-    labels = read_labels(labels_file, (run.settings["width"], run.settings["height"]))
+    reference = read_label_file(labels_file, (run.settings["width"], run.settings["height"]))
+    identity = check_identity(run.settings.get("source_sha256"), reference.source_sha256,
+                              run.settings.get("hand"), reference.hand)
+    labels = reference.frames
     comparison = compare(run, labels)
-    out = run_folder / f"comparison_{labels_file.stem}.csv"
-    write_pairs(out, comparison, labels)
+    summary = report(comparison)
+    with result_directory(run_folder / "comparisons") as (staging, destination):
+        out = destination / "pairs.csv"
+        write_pairs(staging / out.name, comparison, labels)
+        write_json(staging / "comparison.json", {
+            "comparison_id": destination.name, "run": run.settings,
+            "reference": reference.record(labels_file), "reviewed_version": reviewed_version,
+            "identity_check": identity, "coverage": coverage_counts(comparison),
+        })
+        (staging / "summary.txt").write_text(
+            f"{identity}\nReference SHA-256: {reference.sha256}\n"
+            f"Reviewer-declared version: {reviewed_version or 'unspecified'}\n{summary}\n",
+            encoding="utf-8",
+        )
 
     lines = [
         f"Clip:   {run.settings['clip']}, {run.settings['model']}, {run.settings['hand']} hand",
         f"Labels: {labels_file}, {len(labels)} key frame(s)",
         "",
-        report(comparison),
+        f"Reference identity: {identity}",
+        f"Reviewer-declared version: {reviewed_version or 'unspecified'}",
+        summary,
         "",
     ]
     for label in comparison.not_analysed:

@@ -1,5 +1,6 @@
 """The common joint format that every pose model is converted into (FR-11)."""
 
+import math
 from dataclasses import dataclass
 
 # The six joints the annotators label (FR-07), without left/right.
@@ -14,6 +15,14 @@ class Keypoint:
     y: float
     confidence: float
 
+    def usable(self, threshold: float = 0.0, size: tuple[int, int] | None = None) -> bool:
+        return (
+            math.isfinite(self.x) and math.isfinite(self.y)
+            and self.x >= 0 and self.y >= 0
+            and (size is None or (self.x < size[0] and self.y < size[1]))
+            and 0 <= threshold <= self.confidence <= 1
+        )
+
 
 @dataclass(frozen=True)
 class FramePose:
@@ -22,7 +31,9 @@ class FramePose:
     # e.g. {"right_elbow": Keypoint(...)}. Undetected joints are simply absent.
     keypoints: dict[str, Keypoint]
 
-    def shooting_side(self, hand: str, min_confidence: float) -> dict[str, Keypoint]:
+    def shooting_side(
+        self, hand: str, min_confidence: float, size: tuple[int, int] | None = None
+    ) -> dict[str, Keypoint]:
         """Return the shooting-side joints that are confident enough to use.
 
         A low-confidence joint is left out, so anything computed from it
@@ -31,6 +42,6 @@ class FramePose:
         usable = {}
         for joint in JOINTS:
             point = self.keypoints.get(f"{hand}_{joint}")
-            if point is not None and point.confidence >= min_confidence:
+            if point is not None and point.usable(min_confidence, size):
                 usable[joint] = point
         return usable

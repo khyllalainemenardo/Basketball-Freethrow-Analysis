@@ -1,5 +1,6 @@
 """Web addresses of the local website. The work itself is in jobs.py and run.py."""
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,11 +8,12 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi import Path as UrlPart
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from freethrow.compare import load_run
+from freethrow.video import frame_jpeg
 from freethrow.web.jobs import Jobs
 
 STATIC = Path(__file__).parent / "static"
@@ -21,7 +23,7 @@ JobId = Annotated[str, UrlPart(pattern="^[0-9a-f]{12}$")]
 def same_site(request: Request) -> None:
     """Stop other websites open in the same browser from sending clips here."""
     origin = request.headers.get("origin")
-    if origin and origin.split("://")[-1] != request.headers.get("host"):
+    if origin is not None and origin != f"{request.url.scheme}://{request.url.netloc}":
         raise HTTPException(403, "Requests from other websites are not allowed")
 
 
@@ -41,7 +43,11 @@ def create_app(root: Path) -> FastAPI:
     async def always_check_for_changes(request: Request, call_next):
         # Otherwise the browser may keep an old page after the code is updated.
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-cache"
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
     def find(job_id: str) -> dict:
@@ -104,12 +110,27 @@ def create_app(root: Path) -> FastAPI:
             raise HTTPException(404, "The video file is missing")
         return FileResponse(clip)
 
+    @app.get("/api/runs/{job_id}/frames/{source_frame}.jpg")
+    def get_frame(job_id: JobId, source_frame: Annotated[int, UrlPart(ge=0, le=2**31-1)]) -> Response:
+        find_done(job_id)
+        settings = json.loads((root / job_id / "run.json").read_text(encoding="utf-8"))
+        step = settings["frame_step"]
+        count = settings.get("frames_analysed")  # Older runs have no saved count.
+        clip = jobs.clip(job_id)
+        if clip is None or source_frame % step or (count is not None and source_frame // step >= count):
+            raise HTTPException(404, "This analysed frame is unavailable")
+        try:
+            data = frame_jpeg(clip, source_frame)
+        except ValueError:
+            raise HTTPException(404, "Frame preview is unavailable") from None
+        return Response(data, media_type="image/jpeg")
+
     @app.get("/api/runs/{job_id}/{table}.csv")
     def get_csv(job_id: JobId, table: Literal["measurements", "keypoints"]) -> FileResponse:
         name = Path(find_done(job_id)["name"]).stem
         return FileResponse(root / job_id / f"{table}.csv", filename=f"{name}_{table}.csv")
 
-    @app.delete("/api/runs/{job_id}", status_code=204)
+    @app.delete("/api/runs/{job_id}", status_code=204, dependencies=[Depends(same_site)])
     def delete_run(job_id: JobId) -> None:
         find(job_id)
         try:

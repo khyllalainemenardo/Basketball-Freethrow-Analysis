@@ -99,9 +99,10 @@
         <div class="player">
           <div class="screen">
             <video id="video" disablepictureinpicture muted playsinline preload="auto"></video>
+            <img id="frame-preview" alt="Selected source frame" hidden>
             <canvas id="skeleton"></canvas>
           </div>
-          <p class="error" id="video-error" hidden>This browser cannot play the clip, but the angles are still correct to use. On an iPhone, set Camera, Formats to "Most Compatible" before filming.</p>
+          <p class="error" id="video-error" hidden>Video playback is unavailable. Use the frame controls to review the available estimates.</p>
           <input type="range" id="seek" min="0" value="0" aria-label="Frame">
           <div class="steps">
             <button id="play">Play</button>
@@ -116,7 +117,7 @@
           <p class="small">Degrees over time. Point at a chart to read a value, or click to jump there. A gap means the model could not find a joint it needed.</p>
         </div>
       </div>
-      <p class="note"><strong>These are the model's estimates, not checked results.</strong> To know how accurate they are, compare them with joints labelled by hand.</p>
+      <p class="note"><strong>These values are model estimates.</strong> NA means a measurement is unavailable. Validation requires comparison with an independently reviewed reference.</p>
       <p class="downloads">
         <a class="button" id="get-angles">Download angles (CSV)</a>
         <a class="button" id="get-joints">Download joints (CSV)</a>

@@ -72,7 +72,9 @@ uv run freethrow web
 
 Then open http://127.0.0.1:8000. Add a clip, confirm the player's consent, and
 watch the detected joints on the video next to the five angles. You can download
-the numbers as CSV files or delete the clip and its results.
+the numbers as CSV files or delete the clip and its results. If the browser cannot
+play the original codec, use the frame controls to review locally decoded images
+with the same skeleton and estimates.
 
 The website only works on the computer that runs it. Clips and results are saved in
 `data/web/`. Use `--port 8001` if port 8000 is busy.
@@ -95,7 +97,7 @@ Each run saves these files in its own folder inside `outputs/`:
 | `overlay.mp4` | The clip with the detected joints and angles drawn on it |
 | `keypoints.csv` | Every detected joint with its raw confidence |
 | `measurements.csv` | Angles per frame; `NA` when a joint is missing or uncertain |
-| `run.json` | The model and settings that were used |
+| `run.json` | Run ID, source checksum, checkpoint, shooting hand and analysis settings |
 
 The "Measured" percentage printed at the end is how often the model gave a value.
 It is not accuracy.
@@ -103,9 +105,9 @@ It is not accuracy.
 ## Compare with hand labels
 
 ```
-uv run freethrow template path/to/clip.mp4 --annotator A
+uv run freethrow template path/to/clip.mp4 --annotator A --hand right
 uv run freethrow agree data/labels/<clip name>/A.csv data/labels/<clip name>/B.csv
-uv run freethrow compare outputs/<run folder> data/labels/<clip name>/final.csv
+uv run freethrow compare outputs/<run folder> data/labels/<clip name>/final.csv --reviewed-version pilot-v1
 ```
 
 `template` makes the file to fill in, `agree` checks two annotators against each

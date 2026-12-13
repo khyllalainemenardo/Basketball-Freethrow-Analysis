@@ -67,3 +67,20 @@ def read_frames(path: Path, step: int = 1) -> Iterator[tuple[int, float, np.ndar
             source_frame += 1
     finally:
         capture.release()
+
+
+def frame_jpeg(path: Path, source_frame: int) -> bytes:
+    """Decode one original source frame for browsers that cannot play this codec."""
+    capture = _open(path)
+    try:
+        if not capture.set(cv2.CAP_PROP_POS_FRAMES, source_frame):
+            raise ValueError("Frame could not be located")
+        ok, image = capture.read()
+        if not ok or round(capture.get(cv2.CAP_PROP_POS_FRAMES)) != source_frame + 1:
+            raise ValueError("Frame could not be decoded at its original index")
+        ok, jpeg = cv2.imencode(".jpg", image)
+        if not ok:
+            raise ValueError("Frame preview is unavailable")
+        return jpeg.tobytes()
+    finally:
+        capture.release()

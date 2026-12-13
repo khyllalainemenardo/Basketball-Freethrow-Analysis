@@ -56,3 +56,10 @@ def test_shooting_side_filters_other_hand_and_low_confidence():
         "right_elbow": kp(1, 1, 0.9), "right_wrist": kp(2, 2, 0.2), "left_wrist": kp(3, 3, 0.9),
     })  # fmt: skip
     assert pose.shooting_side("right", 0.5) == {"elbow": kp(1, 1, 0.9)}
+
+
+@pytest.mark.parametrize("bad_x", [float("nan"), float("inf"), float("-inf"), -1, 640])
+def test_invalid_wrist_only_removes_dependent_angles(bad_x):
+    values = measure(STANDING | {"wrist": kp(bad_x, 200)}, size=(640, 480))
+    assert values["elbow_angle"] is None and values["forearm_from_vertical"] is None
+    assert values["knee_flexion"] == pytest.approx(0)

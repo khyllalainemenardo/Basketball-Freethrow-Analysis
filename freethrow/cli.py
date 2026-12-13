@@ -1,6 +1,7 @@
 """Command line: analyse a clip, make a label template, compare labels, open the website."""
 
 import argparse
+from uuid import uuid4
 from pathlib import Path
 
 from freethrow.agreement import agree_files
@@ -13,10 +14,11 @@ from freethrow.video import frame_step, inspect
 def analyze(args: argparse.Namespace) -> None:
     info = inspect(args.video)
     analysed_fps = info.fps / frame_step(info.fps, args.fps)
-    out = args.out / f"{args.video.stem}_{args.model}_{analysed_fps:.0f}fps"
+    run_id = uuid4().hex
+    out = args.out / f"{args.video.stem}_{args.model}_{analysed_fps:.0f}fps_{run_id}"
     summary = analyze_clip(
         args.video, out, hand=args.hand, model=args.model, fps=args.fps,
-        min_confidence=args.min_confidence,
+        min_confidence=args.min_confidence, run_id=run_id,
     )  # fmt: skip
 
     print(f"Model:    {summary.settings['model']}")
@@ -30,13 +32,13 @@ def analyze(args: argparse.Namespace) -> None:
 
 def template(args: argparse.Namespace) -> None:
     folder = args.out / args.video.stem
-    labels = write_template(args.video, args.annotator, folder)
+    labels = write_template(args.video, args.annotator, folder, args.hand)
     print(f"Frames to look at: {folder / 'frames'}")
     print(f"File to fill in:   {labels}")
 
 
 def compare(args: argparse.Namespace) -> None:
-    print(compare_files(args.run, args.labels))
+    print(compare_files(args.run, args.labels, args.reviewed_version))
 
 
 def agree(args: argparse.Namespace) -> None:
@@ -70,12 +72,14 @@ def main() -> None:
     blank = commands.add_parser("template", help="export frames and an empty label file")
     blank.add_argument("video", type=Path)
     blank.add_argument("--annotator", required=True, help="coded name, e.g. A or B")
+    blank.add_argument("--hand", choices=("left", "right"), help="shooting side of the labels")
     blank.add_argument("--out", type=Path, default=Path("data/labels"))
     blank.set_defaults(action=template)
 
     check = commands.add_parser("compare", help="compare a run with hand labels")
     check.add_argument("run", type=Path, help="a folder made by 'analyze'")
     check.add_argument("labels", type=Path, help="a filled-in label file")
+    check.add_argument("--reviewed-version", help="reviewer-assigned version for this exact label file")
     check.set_defaults(action=compare)
 
     both = commands.add_parser("agree", help="compare two annotators' label files")

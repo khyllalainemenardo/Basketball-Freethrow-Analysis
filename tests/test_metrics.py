@@ -31,3 +31,9 @@ def test_no_pairs_is_an_error_not_a_perfect_score():
 
 def test_normalized_error():
     assert normalized_error(Keypoint(0, 0, 1), Keypoint(3, 4, 1), 100) == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize("scale", [float("nan"), float("inf"), float("-inf")])
+def test_nonfinite_scale_is_rejected(scale):
+    with pytest.raises(ValueError, match="scale"):
+        normalized_error(Keypoint(0, 0, 1), Keypoint(1, 1, 1), scale)

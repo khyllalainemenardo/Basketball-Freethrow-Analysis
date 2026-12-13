@@ -1,7 +1,9 @@
 """MediaPipe Pose Landmarker adapter."""
 
+import hashlib
 import urllib.request
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import cv2
 import mediapipe as mp
@@ -32,9 +34,10 @@ def _ensure_model() -> Path:
     if not MODEL_PATH.exists():
         MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
         print(f"Downloading {MODEL_PATH.name} (first run only)...")
-        partial = MODEL_PATH.with_suffix(".part")
-        urllib.request.urlretrieve(MODEL_URL, partial)
-        partial.replace(MODEL_PATH)
+        with TemporaryDirectory(dir=MODEL_PATH.parent) as staging:
+            partial = Path(staging) / MODEL_PATH.name
+            urllib.request.urlretrieve(MODEL_URL, partial)
+            partial.replace(MODEL_PATH)
     return MODEL_PATH
 
 
@@ -42,9 +45,15 @@ class MediaPipePose:
     name = "mediapipe-pose-full-v1"
 
     def __init__(self) -> None:
+        checkpoint = _ensure_model().read_bytes()
+        self.model_details = {
+            "library": "mediapipe", "version": mp.__version__, "checkpoint": MODEL_PATH.name,
+            "checkpoint_sha256": hashlib.sha256(checkpoint).hexdigest(),
+            "running_mode": "VIDEO", "num_poses": 1,
+        }
         options = vision.PoseLandmarkerOptions(
             # Passing the bytes avoids path problems on Windows.
-            base_options=BaseOptions(model_asset_buffer=_ensure_model().read_bytes()),
+            base_options=BaseOptions(model_asset_buffer=checkpoint),
             running_mode=vision.RunningMode.VIDEO,
             num_poses=1,
         )

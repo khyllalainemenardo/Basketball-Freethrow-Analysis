@@ -71,9 +71,12 @@ function drawPhotoPose() {
 
 function drawAngleList() {
   const body = { wrist: [70, 16], elbow: [84, 52], shoulder: [52, 62], hip: [44, 112], knee: [66, 146], ankle: [50, 184] };
-  for (const [name, meaning, joints] of Object.values(ANGLES)) {
-    const item = make("li");
-    const picture = svg(item, "svg", { viewBox: "20 0 90 195", "aria-hidden": "true" });
+  const list = $("angle-list");
+  const dots = $("angles-dots");
+  const entries = Object.values(ANGLES);
+  entries.forEach(([name, meaning, joints]) => {
+    const item = make("li", null, "angle-card");
+    const picture = svg(item, "svg", { viewBox: "20 0 90 195", "aria-hidden": "true", focusable: "false" });
     svg(picture, "circle", { cx: 58, cy: 36, r: 12, fill: "#cfc6c8" });
     svg(picture, "path", { d: "M50 184h16", stroke: "#cfc6c8", "stroke-width": 8, "stroke-linecap": "round" });
     const used = ([a, b]) => joints.includes(a) && joints.includes(b);
@@ -87,13 +90,90 @@ function drawAngleList() {
     const [cx, cy] = body[joints.length === 2 ? "elbow" : joints[1]];
     svg(picture, "circle", { cx, cy, r: 6, fill: "#ffd23f", stroke: "#1d1a1b", "stroke-width": 2 });
     item.append(make("h3", name), make("p", meaning));
-    $("angle-list").append(item);
+    list.append(item);
+  });
+
+  const track = $("angles-carousel");
+  if (!track) return;
+
+  const cards = () => [...list.children];
+  const gap = () => parseFloat(getComputedStyle(list).columnGap || getComputedStyle(list).gap || "20") || 20;
+  const step = () => {
+    const card = cards()[0];
+    return card ? card.getBoundingClientRect().width + gap() : track.clientWidth;
+  };
+  const maxIndex = () => {
+    const cardW = step() - gap();
+    const visible = cardW > 0 ? Math.max(1, Math.round((track.clientWidth + gap()) / (cardW + gap()))) : 1;
+    return Math.max(0, cards().length - visible);
+  };
+  const activeIndex = () => {
+    const s = step();
+    return s > 0 ? Math.max(0, Math.min(maxIndex(), Math.round(track.scrollLeft / s))) : 0;
+  };
+  function buildDots() {
+    dots.replaceChildren();
+    const count = maxIndex() + 1;
+    for (let i = 0; i < count; i++) {
+      const dot = make("button", null, "carousel-dot");
+      dot.type = "button";
+      dot.setAttribute("aria-label", `Go to position ${i + 1}`);
+      dot.addEventListener("click", () => { stop(); scrollToAngle(i); start(); });
+      dots.append(dot);
+    }
   }
+  const update = () => {
+    const index = activeIndex();
+    [...dots.children].forEach((dot, i) => {
+      const on = i === index;
+      dot.classList.toggle("active", on);
+      dot.setAttribute("aria-current", on ? "true" : "false");
+    });
+  };
+  function scrollToAngle(index) {
+    const s = step();
+    const last = maxIndex();
+    const target = last < 0 ? 0 : ((index % (last + 1)) + (last + 1)) % (last + 1);
+    track.scrollTo({ left: target * s, behavior: "smooth" });
+  }
+
+  let autoTimer = 0;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const stop = () => { clearInterval(autoTimer); autoTimer = 0; };
+  const start = () => {
+    stop();
+    if (reduced.matches || maxIndex() <= 0) return;
+    autoTimer = setInterval(() => {
+      const next = activeIndex() + 1;
+      scrollToAngle(next > maxIndex() ? 0 : next);
+    }, 3500);
+  };
+
+  track.addEventListener("scroll", () => window.requestAnimationFrame(update), { passive: true });
+  window.addEventListener("resize", () => { buildDots(); update(); start(); });
+  track.addEventListener("mouseenter", stop);
+  track.addEventListener("mouseleave", start);
+  track.addEventListener("focusin", stop);
+  track.addEventListener("focusout", start);
+  track.addEventListener("touchstart", stop, { passive: true });
+  track.addEventListener("touchend", start, { passive: true });
+  track.tabIndex = 0;
+  track.setAttribute("role", "region");
+  track.setAttribute("aria-label", "Angle cards");
+  track.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight") { event.preventDefault(); stop(); scrollToAngle(activeIndex() + 1); }
+    if (event.key === "ArrowLeft") { event.preventDefault(); stop(); scrollToAngle(activeIndex() - 1); }
+  });
+  reduced.addEventListener?.("change", start);
+  buildDots();
+  update();
+  start();
 }
 
 const STATES = { waiting: "Waiting", done: "Ready", failed: "Failed" };
 const stateText = (run) => STATES[run.state] ?? `Analysing, ${Math.round(run.progress * 100)}%`;
 const aboutText = (run) => `${run.model} · ${run.view} · ${run.hand === "right" ? "Right" : "Left"}-handed shot, added ${new Date(run.added).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
+const stateClass = (run) => run.state === "done" ? "is-done" : run.state === "failed" ? "is-failed" : "is-running";
 
 async function drawRuns() {
   let runs;
@@ -102,18 +182,29 @@ async function drawRuns() {
   } catch (error) {
     $("no-runs").textContent = error.message;
     $("no-runs").hidden = false;
+    if ($("runs-count")) $("runs-count").textContent = "";
     return;
   }
   $("runs").replaceChildren(...runs.map((run) => {
-    const link = make("a");
-    link.href = `#run=${run.id}`;
-    link.append(make("strong", run.name), make("span", aboutText(run), "small"), make("span", stateText(run), "state"));
-    const item = make("li");
-    item.append(link);
-    if (run.state === "done") { const annotate = make("a", "Annotate plain frames"); annotate.href = "research.html?run=" + run.id; item.append(annotate); }
+    const item = make("li", null, "run-card");
+
+    const main = make("a", null, "run-main");
+    main.href = `#run=${run.id}`;
+    main.append(make("span", run.name, "run-name"), make("span", aboutText(run), "run-meta"));
+
+    const side = make("div", null, "run-side");
+    side.append(make("span", stateText(run), `run-state ${stateClass(run)}`));
+    if (run.state === "done") {
+      const annotate = make("a", "Annotate plain frames", "run-annotate");
+      annotate.href = "research.html?run=" + run.id;
+      side.append(annotate);
+    }
+
+    item.append(main, side);
     return item;
   }));
   $("no-runs").hidden = runs.length > 0;
+  if ($("runs-count")) $("runs-count").textContent = runs.length ? `${runs.length} saved` : "";
   if (runs.some((run) => run.state === "running" || run.state === "waiting")) timer = setTimeout(drawRuns, 2000);
 }
 

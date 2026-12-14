@@ -8,23 +8,29 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="band">
-    <a class="brand" href="#">Free-Throw Analysis</a>
-    <nav>
-      <a href="#clips">Clips</a>
-      <a href="#angles">Angles</a>
-      <a href="#filming">Filming</a>
-    </nav>
+  <header class="site-header">
+    <div class="band nav-bar">
+      <a class="brand" href="#">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">Free-Throw Analysis</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#clips">Clips</a>
+        <a href="#angles">Angles</a>
+        <a href="#filming">Filming guide</a>
+      </nav>
+    </div>
   </header>
 
   <main id="home">
     <section class="hero band">
       <div class="intro">
+        <p class="eyebrow">Local pose analysis</p>
         <h1>See what a pose model sees in a free throw</h1>
-        <p>Add a phone video. The model marks the shooter's joints in every frame and works out five body angles.</p>
+        <p class="lead">Add a phone video. The model marks the shooter's joints in every frame and works out five body angles.</p>
       </div>
 
-      <figure id="photo">
+      <figure id="photo" class="hero-figure">
         <div class="frame">
           <img src="hero.jpg" width="1600" height="900" alt="A player in a teal number 12 jersey shoots over a defender on an outdoor court, seen from behind the shooter.">
           <svg id="photo-pose" viewBox="0 0 1600 900" aria-hidden="true"></svg>
@@ -36,51 +42,95 @@
         </figcaption>
       </figure>
 
-      <form id="add">
-        <h2>Analyse a clip</h2>
+      <form id="add" class="add-form">
+        <div class="form-head">
+          <p class="eyebrow">New analysis</p>
+          <h2>Analyse a clip</h2>
+          <p class="small">Runs locally on this computer.</p>
+        </div>
         <label class="file" for="file">
           <strong id="file-name">Choose a video</strong>
           <span id="file-info">MP4 or MOV, up to 500 MB</span>
           <input type="file" id="file" name="file" accept=".mp4,.mov,video/mp4,video/quicktime" required>
         </label>
-        <fieldset>
-          <legend>Shooting hand</legend>
-          <label class="check"><input type="radio" name="hand" value="right" required> Right</label>
-          <label class="check"><input type="radio" name="hand" value="left"> Left</label>
+        <div class="form-grid">
+          <fieldset class="field-group">
+            <legend>Shooting hand</legend>
+            <div class="choice-row">
+              <label class="check"><input type="radio" name="hand" value="right" required> Right</label>
+              <label class="check"><input type="radio" name="hand" value="left"> Left</label>
+            </div>
+          </fieldset>
+          <label class="field">Camera view
+            <select name="view"><option value="unspecified">Unspecified</option><option value="side">Side</option><option value="oblique">45° oblique</option><option value="front">Front</option></select>
+          </label>
+        </div>
+        <label class="field" for="fps">Frames to analyse
+          <select id="fps" name="fps">
+            <option value="">Every frame</option>
+            <option value="30">30 per second (for 60 FPS clips)</option>
+          </select>
+        </label>
+        <fieldset class="field-group model-group">
+          <legend>Pose models</legend>
+          <div class="choice-row">
+            <label class="check"><input type="checkbox" name="models" value="mediapipe" checked> MediaPipe Full v1</label>
+            <label class="check"><input type="checkbox" name="models" value="movenet" id="movenet" disabled> MoveNet Lightning v4</label>
+          </div>
+          <details class="cutoffs">
+            <summary>Confidence cutoffs</summary>
+            <div class="cutoff-grid">
+              <label class="field">MediaPipe visibility<input id="cut-mediapipe" type="number" min="0" max="1" step="any" value="0.5"></label>
+              <label class="field">MoveNet keypoint score<input id="cut-movenet" type="number" min="0" max="1" step="any" value="0.5"></label>
+            </div>
+          </details>
+          <small id="model-hint" class="field-hint"></small>
         </fieldset>
-        <fieldset><legend>Pose models</legend><label class="check"><input type="checkbox" name="models" value="mediapipe" checked> MediaPipe Full v1</label><label class="check"><input type="checkbox" name="models" value="movenet" id="movenet" disabled> MoveNet Lightning v4</label><details><summary>Confidence cutoffs</summary><label>MediaPipe visibility<input id="cut-mediapipe" type="number" min="0" max="1" step="any" value="0.5"></label><label>MoveNet keypoint score<input id="cut-movenet" type="number" min="0" max="1" step="any" value="0.5"></label></details><small id="model-hint"></small></fieldset>
-        <label>Camera view<select name="view"><option value="unspecified">Unspecified</option><option value="side">Side</option><option value="oblique">45° oblique</option><option value="front">Front</option></select></label>
-        <label for="fps">Frames to analyse</label>
-        <select id="fps" name="fps">
-          <option value="">Every frame</option>
-          <option value="30">30 per second (for 60 FPS clips)</option>
-        </select>
-        <label class="check"><input type="checkbox" name="consent" value="true" required> The player agreed to be recorded and analysed for this study.</label>
+        <label class="check consent"><input type="checkbox" name="consent" value="true" required> The player agreed to be recorded and analysed for this study.</label>
         <button class="primary" id="submit">Analyse clip</button>
         <p class="error" id="add-error" role="alert" hidden></p>
-        <p class="small">The video stays on this computer.</p>
       </form>
     </section>
 
-    <section class="band" id="clips">
-      <h2>Clips on this computer</h2>
-      <ul id="runs"></ul>
-      <p id="no-runs" hidden>No clips yet. Add one with the form above.</p>
+    <section class="band section" id="clips">
+      <div class="section-head row">
+        <div>
+          <p class="eyebrow eyebrow-dark">Local library</p>
+          <h2>Clips on this computer</h2>
+          <p class="section-lead">Open a clip to review the skeleton and angle traces, or continue to reference annotation.</p>
+        </div>
+        <p class="small" id="runs-count"></p>
+      </div>
+      <ul id="runs" class="runs-list"></ul>
+      <p id="no-runs" class="empty-state" hidden>No clips yet. Add one with the form above.</p>
     </section>
 
-    <section class="band tint" id="angles">
-      <h2>The five angles</h2>
-      <p>They are measured on the flat image, so they are not true 3D joint angles.</p>
-      <ul id="angle-list"></ul>
+    <section class="band section tint" id="angles">
+      <div class="section-head row">
+        <div>
+          <p class="eyebrow eyebrow-dark">Measurements</p>
+          <h2>The five angles</h2>
+          <p class="section-lead">Measured on the flat image, so they are not true 3D joint angles.</p>
+        </div>
+
+      </div>
+      <div class="carousel" id="angles-carousel">
+        <ul id="angle-list" class="carousel-track"></ul>
+      </div>
+      <div id="angles-dots" class="carousel-dots" aria-label="Angle position"></div>
     </section>
 
-    <section class="band" id="filming">
-      <h2>Filming a clip the model can read</h2>
+    <section class="band section" id="filming">
+      <div class="section-head">
+        <p class="eyebrow eyebrow-dark">Before you record</p>
+        <h2>Filming a clip the model can read</h2>
+        <p class="section-lead">A clean view gives the pose model a fair chance.</p>
+      </div>
       <ul class="tips">
-        <li><strong>One player in view.</strong> The model follows one person and can jump to someone else.</li>
-        <li><strong>Keep the camera still,</strong> on a tripod or a steady surface.</li>
-        <li><strong>Film the shooting side,</strong> with nothing in front of the arm.</li>
-        <li><strong>Fill the frame,</strong> from the shoes to above the raised hand. Use 1080p.</li>
+        <li class="tip-card"><span class="tip-num">01</span><strong>One player in view.</strong><p>The model follows one person and can jump to someone else.</p></li>
+        <li class="tip-card"><span class="tip-num">02</span><strong>Keep the camera still.</strong><p>Use a tripod or a steady surface.</p></li>
+        <li class="tip-card"><span class="tip-num">03</span><strong>Film the shooting side.</strong><p>Keep the shooting arm clear of other people and objects.</p></li>
+        <li class="tip-card"><span class="tip-num">04</span><strong>Fill the frame.</strong><p>Capture from the shoes to above the raised hand. Use 1080p.</p></li>
       </ul>
     </section>
   </main>
@@ -133,10 +183,14 @@
     <button id="delete" hidden>Delete this clip and its results</button>
   </main>
 
-  <footer class="band">
-    <p><strong>Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</strong></p>
-    <p>Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
-    <p>Capstone project, College of Computer Studies, Cebu Institute of Technology – University</p>
+  <footer class="site-footer band">
+    <div class="footer-inner">
+      <div class="footer-main">
+        <p class="footer-title">Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</p>
+        <p class="footer-meta">Capstone project &middot; College of Computer Studies, Cebu Institute of Technology – University</p>
+      </div>
+      <p class="footer-team">Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
+    </div>
   </footer>
   <script src="app.js"></script>
 </body>

@@ -136,51 +136,94 @@
   </main>
 
   <main id="result" class="band" hidden>
-    <a class="back" href="#clips">Back to all clips</a>
-    <h1 id="r-name"></h1>
-    <p id="r-about"></p>
-
-    <div id="r-wait" hidden>
-      <p id="r-state" role="status"></p>
-      <progress id="r-progress" max="1" value="0"></progress>
+    <div class="result-head">
+      <a class="back" href="#clips">Back to all clips</a>
+      <p class="eyebrow eyebrow-dark">Clip analysis</p>
+      <h1 id="r-name"></h1>
+      <p id="r-about" class="result-about"></p>
     </div>
-    <p class="error" id="r-error" role="alert" hidden></p>
+
+    <div id="r-wait" class="status-panel" hidden>
+      <div class="status-panel-top">
+        <span class="status-badge is-running">Processing</span>
+        <p id="r-state" class="status-text" role="status"></p>
+      </div>
+      <progress id="r-progress" max="1" value="0"></progress>
+      <p class="small status-note">This page updates automatically while the clip is being analysed.</p>
+    </div>
+    <p class="error status-error" id="r-error" role="alert" hidden></p>
 
     <div id="r-done" hidden>
-      <a id="research-link">Reference annotation and accuracy report</a>
-      <div class="viewer">
-        <div class="player">
-          <div class="screen">
-            <video id="video" disablepictureinpicture muted playsinline preload="auto"></video>
-            <img id="frame-preview" alt="Selected source frame" hidden>
-            <canvas id="skeleton"></canvas>
-          </div>
-          <p class="error" id="video-error" hidden>Video playback is unavailable. Use the frame controls to review the available estimates.</p>
-          <input type="range" id="seek" min="0" value="0" aria-label="Frame">
-          <div class="steps">
-            <button id="play">Play</button>
-            <button id="prev">Previous frame</button>
-            <button id="next">Next frame</button>
-            <label class="check"><input type="checkbox" id="show-skeleton" checked> Show joints</label>
-            <output id="position"></output>
-          </div>
-        </div>
-        <div>
-          <div id="charts"></div>
-          <p class="small">Degrees over time. Point at a chart to read a value, or click to jump there. A gap means the model could not find a joint it needed.</p>
-        </div>
+      <div class="result-topbar">
+        <a id="research-link" class="button secondary">Reference annotation &amp; accuracy report</a>
       </div>
-      <p class="note"><strong>These values are model estimates.</strong> NA means a measurement is unavailable. Validation requires comparison with an independently reviewed reference.</p>
-      <p class="downloads">
-        <a class="button" id="get-angles">Download angles (CSV)</a>
-        <a class="button" id="get-joints">Download joints (CSV)</a>
-      </p>
-      <details id="numbers">
-        <summary>Show every number</summary>
-        <div class="scroll"><table id="table"></table></div>
-      </details>
+
+      <div class="viewer">
+        <section class="panel player-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Frame review</p>
+              <h2>Pose overlay</h2>
+            </div>
+            <label class="check panel-check"><input type="checkbox" id="show-skeleton" checked> Show joints</label>
+          </div>
+          <div class="player">
+            <div class="screen">
+              <video id="video" disablepictureinpicture muted playsinline preload="auto"></video>
+              <img id="frame-preview" alt="Selected source frame" hidden>
+              <canvas id="skeleton"></canvas>
+            </div>
+            <p class="error inline-error" id="video-error" hidden>Video playback is unavailable. Use the frame controls to review the available estimates.</p>
+            <div class="transport">
+              <div class="transport-top">
+                <label class="transport-label" for="seek">Frame position</label>
+                <output id="position" class="frame-readout"></output>
+              </div>
+              <input type="range" id="seek" min="0" value="0" aria-label="Frame">
+              <div class="steps">
+                <button type="button" id="play" class="control-btn primary-control">Play</button>
+                <button type="button" id="prev" class="control-btn">Previous frame</button>
+                <button type="button" id="next" class="control-btn">Next frame</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel metrics-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Measurements</p>
+              <h2>Angle traces</h2>
+            </div>
+          </div>
+          <div id="charts" class="charts"></div>
+          <p class="small chart-help">Degrees over time. Point at a chart to read a value, or click to jump to that frame. A gap means the model could not find a joint it needed.</p>
+          <p class="note estimate-note"><strong>These values are model estimates.</strong> <span>NA means a measurement is unavailable. Validation requires comparison with an independently reviewed reference.</span></p>
+        </section>
+      </div>
+
+      <section class="panel data-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Data</p>
+            <h2>Downloads and raw values</h2>
+          </div>
+        </div>
+        <p class="small">Export the computed measurements or inspect every frame value used in the charts.</p>
+        <div class="downloads">
+          <a class="button secondary" id="get-angles">Download angles (CSV)</a>
+          <a class="button secondary" id="get-joints">Download joints (CSV)</a>
+        </div>
+        <details id="numbers" class="data-table">
+          <summary>Show every number</summary>
+          <div class="scroll"><table id="table"></table></div>
+        </details>
+      </section>
     </div>
-    <button id="delete" hidden>Delete this clip and its results</button>
+
+    <div class="danger-zone">
+      <button id="delete" class="danger-btn" hidden>Delete this clip and its results</button>
+    </div>
   </main>
 
   <footer class="site-footer band">

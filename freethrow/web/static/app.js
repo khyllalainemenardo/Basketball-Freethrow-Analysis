@@ -235,6 +235,7 @@ const degrees = (value) => (value == null ? "No value" : `${Math.round(value)}°
 function showFrame(index) {
   current = index;
   const frame = frames[index];
+  $("wrist-bend").textContent = "Projected wrist bend: " + (frame.wrist_bend == null ? "NA" : frame.wrist_bend.toFixed(1) + "°");
   $("position").textContent = `Frame ${frame.frame}, ${(frame.time_ms / 1000).toFixed(2)} s`;
   $("seek").value = index;
   $("prev").disabled = index === 0;
@@ -256,7 +257,7 @@ function showFrame(index) {
     for (const [colour, width] of [["#1d1a1b", 2.2 * size], ["#ffd23f", 1.2 * size]]) {
       pen.strokeStyle = colour;
       pen.lineWidth = width;
-      for (const [a, b] of BONES) {
+      for (const [a, b] of [...BONES, ["wrist", "index"]]) {
         if (!frame.joints[a] || !frame.joints[b]) continue;
         pen.beginPath();
         pen.moveTo(...frame.joints[a]);

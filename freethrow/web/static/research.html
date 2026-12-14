@@ -101,7 +101,7 @@
         <h2>Independent annotation</h2>
         <p>
           Use the plain source image. Choose the phase and original frame, then
-          click the shooting-side joint. Leave hidden joints empty.
+          click the shooting-side joint. For index, mark the visible index fingertip. Leave hidden joints empty.
         </p>
         <div class="controls">
           <label>Phase<select id="phase"></select></label
@@ -172,6 +172,7 @@
               multiple
               id="others"
             ></select></label
+          ><label>Fixed participant image height (px, optional)<input id="participant-height" type="number" min="1" step="any" /></label
           ><button id="evaluate">Evaluate</button
           ><label>Saved report<select id="saved"></select></label
           ><button id="load">Open report</button>

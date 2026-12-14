@@ -22,7 +22,7 @@ ADAPTERS: dict[str, type[PoseAdapter]] = {"mediapipe": MediaPipePose, "movenet":
 
 BONES = (
     ("shoulder", "elbow"), ("elbow", "wrist"), ("shoulder", "hip"),
-    ("hip", "knee"), ("knee", "ankle"),
+    ("hip", "knee"), ("knee", "ankle"), ("wrist", "index"),
 )  # fmt: skip
 
 

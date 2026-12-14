@@ -13,9 +13,11 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
+from freethrow.assessment import DEFINITIONS, HEIGHT, LIMITATION, LiteratureRange, assess, extra_measures
+from freethrow.pose import ANNOTATION_JOINTS
 from freethrow.agreement import find_differences
 from freethrow.compare import compare, coverage_counts, load_run
-from freethrow.labels import JOINTS, PHASES, read_label_file
+from freethrow.labels import PHASES, read_label_file
 from freethrow.provenance import result_directory, write_json
 from freethrow.video import frame_jpeg, inspect
 
@@ -31,6 +33,7 @@ class AgreementRequest(BaseModel):
 
 class Evaluation(BaseModel):
     reference: str = Field(pattern=ID)
+    participant_height_px: float | None = Field(None, gt=0, allow_inf_nan=False)
     additional_runs: list[str] = Field(default_factory=list, max_length=8)
 
 
@@ -41,14 +44,24 @@ def csv_file(path, rows):
         writer.writerows(rows)
 
 
-def evaluate(run, reference):
+def evaluate(run, reference, scale=None):
     comparison = compare(run, reference.frames)
+    for name in extra_measures({}, None, None):
+        refs, estimates = {}, {}
+        for label in reference.frames:
+            view = run.settings.get("view")
+            refs[label.phase] = extra_measures(label.joints, view, scale)[name]
+            points = run.joints.get(label.source_frame, {})
+            estimates[label.phase] = extra_measures(points, view, scale)[name]
+        comparison.angles[name] = refs, estimates
     counts = coverage_counts(comparison)
     rows = []
     for label in reference.frames:
         for name in counts:
             unit = "deg" if name in comparison.angles else "px"
-            if unit == "deg":
+            if name in comparison.angles:
+                if name == HEIGHT:
+                    unit = "ratio"
                 refs, estimates = comparison.angles[name]
                 ref, est = refs[label.phase], estimates.get(label.phase)
                 error = None if est is None or ref is None else est - ref
@@ -119,9 +132,9 @@ def comparable(first, other):
     )
 
 
-def comparison_report(runs, ref):
+def comparison_report(runs, ref, scale=None):
     """Each configuration has its own denominator. Errors use the shared phase/frame keys."""
-    results = [evaluate(run, ref) for run in runs]
+    results = [evaluate(run, ref, scale) for run in runs]
 
     def key(row):
         return row["phase"], row["frame"], row["measure"]
@@ -225,7 +238,7 @@ def register(app, root, jobs, same_site):
             settings=settings,
             references=refs,
             reports=reports,
-            joints=JOINTS,
+            joints=ANNOTATION_JOINTS,
             phases=PHASES,
             frame_count=inspect(jobs.clip(job_id)).frame_count,
         )
@@ -348,18 +361,39 @@ def register(app, root, jobs, same_site):
                 if abs(run.times_ms[frame] - candidate.times_ms[frame]) > 0.01:
                     raise ValueError("Incompatible original frame timestamps")
             runs.append(candidate)
-        rows, summary = comparison_report(runs, ref)
+        scale = body.participant_height_px
+        if scale and scale > run.settings["height"]:
+            raise ValueError("Participant image height exceeds source image height")
+        catalog_path = root / "biomechanical_ranges.json"
+        catalog = []
+        if catalog_path.exists():
+            try:
+                catalog = [LiteratureRange.model_validate(item) for item in json.loads(catalog_path.read_text())]
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Check the local biomechanical range catalog format") from exc
+        rows, summary = comparison_report(runs, ref, scale)
+        observations, timing = [], []
+        for candidate in runs:
+            phase_rows, event = assess(candidate, ref, scale, catalog)
+            observations.extend(phase_rows)
+            timing.append(event | {"run_id": candidate.settings["run_id"]})
         with result_directory(directory / "evaluations") as (stage, dest):
             result = dict(
                 id=dest.name,
                 reference=meta,
                 settings=run.settings,
                 runs=[r.settings for r in runs],
+                assessment=dict(version=1, definitions=DEFINITIONS, participant_height_px=scale,
+                                catalog=[e.model_dump() for e in catalog], observations=observations,
+                                timing=timing, limitation=LIMITATION,
+                                release_rule="Unique three consecutive sampled frames: rising wrist above shoulder, elbow >=150 degrees, gain >=5 degrees then decrease."),
                 rows=rows,
                 summary=summary,
                 recommendation="Insufficient reviewed study evidence and approved selection criteria for a model recommendation.",
                 limitation="Single-clip projected measurements. No population accuracy conclusion.",
             )
+            csv_file(stage / "assessment.csv", observations)
+            csv_file(stage / "timing.csv", timing)
             csv_file(stage / "pairs.csv", rows)
             csv_file(stage / "summary.csv", summary)
             write_json(stage / "report.json", result)
@@ -369,7 +403,7 @@ def register(app, root, jobs, same_site):
     def artifact(
         job_id: str,
         key: str,
-        artifact: Literal["pairs.csv", "summary.csv", "report.json"],
+        artifact: Literal["pairs.csv", "summary.csv", "report.json", "assessment.csv", "timing.csv"],
     ):
         return FileResponse(
             saved(folder(job_id), "evaluations", key, artifact),

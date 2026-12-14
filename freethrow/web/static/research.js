@@ -264,6 +264,14 @@ function render(r) {
         r.limitation,
     ),
   );
+  if (r.assessment) {
+    const a = r.assessment;
+    p.append(node("h3", "Shooting assessment"), node("p", a.limitation),
+      node("p", "Each phase uses the reviewed frame unless marked estimated release. A range describes the cited study. NA means the required points, view or scale were unavailable."));
+    table(p, a.observations, ["model", "phase", "frame", "measure", "estimate", "unit", "context", "low", "high", "source", "limitations"]);
+    p.append(node("h3", "Experimental release timing"), node("p", a.release_rule));
+    table(p, a.timing, ["model", "estimated_frame", "reviewed_frame", "signed_frames", "absolute_ms", "analysed_intervals", "status"]);
+  }
   p.append(node("p", r.recommendation));
   p.append(
     node(
@@ -356,7 +364,7 @@ function render(r) {
   };
   filter.onchange = draw;
   draw();
-  for (const name of ["pairs.csv", "summary.csv", "report.json"]) {
+  for (const name of ["pairs.csv", "summary.csv", "report.json", ...(r.assessment ? ["assessment.csv", "timing.csv"] : [])]) {
     const a = node("a", name);
     a.href = base + "/evaluations/" + r.id + "/" + name;
     p.append(a, " ");
@@ -368,6 +376,7 @@ function render(r) {
 action("evaluate", async () => {
   const result = await request("/evaluations", "POST", {
     reference: el("reviewed").value,
+    participant_height_px: el("participant-height").value === "" ? null : Number(el("participant-height").value),
     additional_runs: Array.from(el("others").selectedOptions, (o) => o.value),
   });
   await refresh();

@@ -14,6 +14,7 @@ from freethrow.web import research
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from freethrow.assessment import WRIST, extra_measures
 from freethrow.compare import load_run
 from freethrow.video import frame_jpeg
 from freethrow.web.jobs import Jobs
@@ -107,6 +108,7 @@ def create_app(root: Path) -> FastAPI:
                     "frame": frame,
                     "time_ms": run.times_ms[frame],
                     "angles": angles,
+                    "wrist_bend": extra_measures(run.joints[frame], run.settings.get("view"), None)[WRIST],
                     "joints": {name: [p.x, p.y] for name, p in run.joints[frame].items()},
                 }
                 for frame, angles in run.measurements.items()

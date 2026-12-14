@@ -13,8 +13,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from freethrow.assessment import DEFINITIONS, HEIGHT, LIMITATION, LiteratureRange, assess, extra_measures
+from freethrow.assessment import DEFINITIONS, HEIGHT, LIMITATION, assess, extra_measures
 from freethrow.pose import ANNOTATION_JOINTS
+from freethrow import benchmarks
 from freethrow.agreement import find_differences
 from freethrow.compare import compare, coverage_counts, load_run
 from freethrow.labels import PHASES, read_label_file
@@ -35,6 +36,7 @@ class Evaluation(BaseModel):
     reference: str = Field(pattern=ID)
     participant_height_px: float | None = Field(None, gt=0, allow_inf_nan=False)
     additional_runs: list[str] = Field(default_factory=list, max_length=8)
+    benchmark: str | None = Field(None, pattern=ID)
 
 
 def csv_file(path, rows):
@@ -364,14 +366,12 @@ def register(app, root, jobs, same_site):
         scale = body.participant_height_px
         if scale and scale > run.settings["height"]:
             raise ValueError("Participant image height exceeds source image height")
-        catalog_path = root / "biomechanical_ranges.json"
-        catalog = []
-        if catalog_path.exists():
-            try:
-                catalog = [LiteratureRange.model_validate(item) for item in json.loads(catalog_path.read_text())]
-            except (TypeError, ValueError) as exc:
-                raise ValueError("Check the local biomechanical range catalog format") from exc
         rows, summary = comparison_report(runs, ref, scale)
+        catalog, benchmark_meta = (), None
+        if body.benchmark:
+            benchmark, benchmark_meta = benchmarks.load(root, body.benchmark)
+            catalog = benchmark.ranges
+            benchmarks.apply(rows, summary, benchmark, run.settings)
         observations, timing = [], []
         for candidate in runs:
             phase_rows, event = assess(candidate, ref, scale, catalog)
@@ -384,11 +384,16 @@ def register(app, root, jobs, same_site):
                 settings=run.settings,
                 runs=[r.settings for r in runs],
                 assessment=dict(version=1, definitions=DEFINITIONS, participant_height_px=scale,
-                                catalog=[e.model_dump() for e in catalog], observations=observations,
+                                catalog=[e.record() for e in catalog], observations=observations,
                                 timing=timing, limitation=LIMITATION,
                                 release_rule="Unique three consecutive sampled frames: rising wrist above shoulder, elbow >=150 degrees, gain >=5 degrees then decrease."),
                 rows=rows,
                 summary=summary,
+                benchmark=benchmark_meta,
+                benchmark_note=(
+                    "Optional experimental approved-reference comparison. "
+                    "Not an approved SRS baseline and not a universal ideal form."
+                ),
                 recommendation="Insufficient reviewed study evidence and approved selection criteria for a model recommendation.",
                 limitation="Single-clip projected measurements. No population accuracy conclusion.",
             )
@@ -409,5 +414,57 @@ def register(app, root, jobs, same_site):
             saved(folder(job_id), "evaluations", key, artifact),
             filename=f"{key}_{artifact}",
         )
+
+    @router.get("/coach-report")
+    def coach_report(job_id: str, evaluation: str):
+        directory = folder(job_id)
+        report = json.loads(
+            saved(directory, "evaluations", evaluation, "report.json").read_text()
+        )
+        primary = report["runs"][0]["run_id"]
+        rows = [
+            row
+            for row in report.get("rows", [])
+            if row.get("run_id") == primary and row.get("unit") == "deg"
+        ]
+        settings = report["settings"]
+        return {
+            "experimental": True,
+            "evaluation": evaluation,
+            "clip": settings.get("clip"),
+            "model": settings.get("model"),
+            "view": settings.get("view"),
+            "hand": settings.get("hand"),
+            "analysed_fps": settings.get("analysed_fps"),
+            "benchmark": report.get("benchmark"),
+            "benchmark_note": report.get("benchmark_note"),
+            "disclaimer": (
+                "Descriptive projected 2D measurements only. Not a diagnosis, "
+                "coaching certification, or promise of improved shooting."
+            ),
+            "limitations": [
+                "Single-camera projected 2D measurements; not true 3D joint angles.",
+                "NA means the model could not measure that phase or joint reliably.",
+                "Approved reference ranges are optional, experimental, and may not apply to this player or view.",
+            ],
+            "assessment": report.get("assessment"),
+            "measurements": [
+                {
+                    key: row.get(key)
+                    for key in (
+                        "phase",
+                        "measure",
+                        "unit",
+                        "estimate",
+                        "error",
+                        "status",
+                        "reference_min",
+                        "reference_max",
+                        "within_reference",
+                    )
+                }
+                for row in rows
+            ],
+        }
 
     app.include_router(router)

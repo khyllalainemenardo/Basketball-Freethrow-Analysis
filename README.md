@@ -156,3 +156,55 @@ CSV and the JSON with checkpoints, settings and reference version. Use the print
 button for a printable report or the browser's Save as PDF option. Reviewer codes
 are declarations on this local computer. A single clip cannot establish a model
 recommendation or a population accuracy result.
+
+### Biomechanical assessment
+
+On a side-view clip, step through the shooting-arm overlay to inspect the elbow,
+wrist and index fingertip. Projected wrist bend is unsigned: a straight
+elbow–wrist–index chain is 0°. Bent fingers can change this estimate. MoveNet,
+older runs without a hand point, other views and hidden points display NA.
+Annotators can mark the index on plain original frames. Existing six-joint CSVs
+remain readable. The separate Hands feasibility CLI uses the index knuckle
+(MCP) and its results have a different anatomical definition.
+
+For normalized elbow height, enter the participant's fixed image height in
+original-source pixels at evaluation. Use a predeclared calibration frame and
+record the scale measurement in the study protocol. The ratio is elbow y from
+the image top divided by this scale. A lower elbow in the picture increases
+the ratio. Cropping or camera motion affects it. Leave the field blank if no
+valid scale exists. All compared model runs use the same scale.
+
+The experimental release rule uses three consecutive sampled frames. The wrist
+must rise above the shoulder and the elbow must reach at least 150° after
+extending by at least 5°, then decrease. Exactly one qualifying peak supplies
+the estimate. Zero or multiple peaks give NA. These are provisional software
+thresholds. Compare the candidate with an independently reviewed release frame
+in the timing export, including signed and absolute error at source FPS.
+
+A researcher can open **Coach report** from a saved evaluation or download
+the phase observations and event timing as CSV. The research JSON includes the
+scale, measurement definitions, range version, settings and reviewed labels'
+identity. Every new evaluation creates a separate snapshot.
+
+#### Optional literature ranges
+
+On the local workstation, the operator can provision the secret environment
+variable `FREETHROW_RANGE_IMPORT_KEY` before starting the server. Share it
+privately with designated range importers. Without a key, uploads of ranges are
+disabled. The rest of the local app uses its existing workstation access model.
+
+Use **Approved reference ranges** to upload an angular-range CSV. Its header is:
+
+```csv
+metric,phase,view,min_deg,max_deg,source,citation,approval_code,approved_at,notes,definition,unit,status
+```
+
+Use a cited table or passage and record its constraints in `notes`. Use the
+metric definition shown in the research JSON, original event, camera view,
+`deg`, and review status (`draft` or `approved`). For a single published value,
+use equal limits. The compact legacy CSV implies the selected metric's app
+definition, degrees and importer-declared approval. Check compatibility before
+importing it. Drafts and mismatched definitions, units, phases or views do not
+produce a literature comparison. A PE expert must establish applicability.
+The software ships without approved ranges. A relevant study for expert review
+is [Cabarkapa et al. (2023)](https://doi.org/10.3389/fspor.2023.1208915).

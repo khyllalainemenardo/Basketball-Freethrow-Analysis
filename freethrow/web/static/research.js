@@ -2,6 +2,7 @@
 const el = (id) => document.getElementById(id);
 const run = new URLSearchParams(location.search).get("run");
 const base = "/api/research/" + encodeURIComponent(run);
+const benchBase = "/api/benchmarks";
 const drafts = {};
 let data;
 const node = (tag, value) => {
@@ -28,6 +29,20 @@ async function request(path = "", method = "GET", body) {
   }
   return res.json();
 }
+async function benchRequest(path = "", method = "GET", body) {
+  const opts = { method };
+  if (body instanceof FormData) opts.body = body;
+  if (method === "POST") {
+    opts.headers = { "X-Range-Import-Key": el("range-key").value };
+    el("range-key").value = "";
+  }
+  const res = await fetch(benchBase + path, opts);
+  if (!res.ok) {
+    const detail = (await res.json()).detail;
+    throw Error(typeof detail === "string" ? detail : "Invalid request");
+  }
+  return res.json();
+}
 function action(id, fn) {
   el(id).onclick = async () => {
     el(id).disabled = true;
@@ -43,6 +58,7 @@ function action(id, fn) {
 }
 async function refresh() {
   data = await request();
+  const benches = await benchRequest();
   const s = data.settings;
   el("context").textContent = [
     s.clip,
@@ -83,6 +99,25 @@ async function refresh() {
   options(
     "saved",
     data.reports.map((id) => [id, id.slice(0, 12)]),
+  );
+  options("benchmark", [
+    ["", "No approved ranges"],
+    ...benches.map((meta) => [
+      meta.id,
+      (meta.citations[0] ?? "approved ranges") + " · " + meta.id.slice(0, 8),
+    ]),
+  ]);
+  el("benches").replaceChildren(
+    ...benches.map((meta) => {
+      const li = node(
+        "li",
+        `${meta.ranges} range(s) · ${meta.citations.join("; ")} · `,
+      );
+      const a = node("a", "CSV");
+      a.href = benchBase + "/" + meta.id + "/ranges.csv";
+      li.append(a);
+      return li;
+    }),
   );
   el("refs").replaceChildren(
     ...data.references.map((r) => {
@@ -203,6 +238,15 @@ action("save", async () => {
 action("import", () =>
   store(el("csv").files[0], el("kind").value, el("code").value),
 );
+action("import-bench", async () => {
+  const file = el("bench-csv").files[0];
+  if (!file) throw Error("Select an approved-reference CSV.");
+  const form = new FormData();
+  form.append("file", file, "ranges.csv");
+  const saved = await benchRequest("", "POST", form);
+  await refresh();
+  el("notice").textContent = "Saved approved ranges " + saved.id;
+});
 function table(parent, rows, columns, bar) {
   const t = node("table"),
     head = t.createTHead().insertRow();
@@ -329,6 +373,47 @@ function render(r) {
     "overall_percent",
     "sampled_percent",
   ]);
+  p.append(node("h3", "Approved reference comparison (optional)"));
+  if (!r.benchmark) {
+    p.append(
+      node(
+        "p",
+        "No approved ranges were selected. Existing accuracy metrics are unchanged.",
+      ),
+    );
+  } else {
+    p.append(
+      node(
+        "p",
+        "Experimental ranges · " +
+          (r.benchmark.citations ?? []).join("; ") +
+          ". Within/outside is descriptive only and is not an ideal-form score.",
+      ),
+    );
+    table(
+      p,
+      r.rows.filter((row) => row.within_reference != null),
+      [
+        "model",
+        "fps",
+        "phase",
+        "measure",
+        "estimate",
+        "reference_min",
+        "reference_max",
+        "within_reference",
+      ],
+    );
+    p.append(node("h3", "Approved-reference counts"));
+    table(p, r.summary, [
+      "model",
+      "fps",
+      "measure",
+      "reference_n",
+      "within_reference_n",
+      "outside_reference_n",
+    ]);
+  }
   p.append(node("h3", "Shooting phases"));
   const filter = node("select"),
     phaseTable = node("div");
@@ -371,13 +456,20 @@ function render(r) {
   }
   const print = node("button", "Print report / save PDF");
   print.onclick = () => window.print();
-  p.append(print);
+  const coach = node("a", "Coach report");
+  coach.href =
+    "/coach.html?run=" +
+    encodeURIComponent(run) +
+    "&evaluation=" +
+    encodeURIComponent(r.id);
+  p.append(print, " ", coach);
 }
 action("evaluate", async () => {
   const result = await request("/evaluations", "POST", {
     reference: el("reviewed").value,
     participant_height_px: el("participant-height").value === "" ? null : Number(el("participant-height").value),
     additional_runs: Array.from(el("others").selectedOptions, (o) => o.value),
+    benchmark: el("benchmark").value || null,
   });
   await refresh();
   render(result);

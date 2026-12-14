@@ -1,6 +1,8 @@
 """Web addresses of the local website. The work itself is in jobs.py and run.py."""
 
 import json
+import os
+import secrets
 from importlib.util import find_spec
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -15,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from freethrow.assessment import WRIST, extra_measures
+from freethrow import benchmarks
 from freethrow.compare import load_run
 from freethrow.video import frame_jpeg
 from freethrow.web.jobs import Jobs
@@ -68,6 +71,28 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/models")
     def models():
         return {"mediapipe": True, "movenet": find_spec("ai_edge_litert") is not None}
+
+    @app.get("/api/benchmarks")
+    def list_benchmarks() -> list[dict]:
+        return benchmarks.list_all(root)
+
+    @app.post("/api/benchmarks", status_code=201, dependencies=[Depends(same_site)])
+    def add_benchmark(request: Request, file: Annotated[UploadFile, File()]) -> dict:
+        expected = os.environ.get("FREETHROW_RANGE_IMPORT_KEY")
+        supplied = request.headers.get("X-Range-Import-Key", "")
+        if not expected or not secrets.compare_digest(expected.encode(), supplied.encode()):
+            raise HTTPException(403, "A workstation range-import key is required")
+        content = file.file.read(262145)
+        if len(content) > 262144:
+            raise HTTPException(413, "Approved-reference CSV exceeds 256 KiB")
+        return benchmarks.store(root, content)
+
+    @app.get("/api/benchmarks/{key}/ranges.csv")
+    def get_benchmark_csv(key: str) -> FileResponse:
+        benchmarks.load(root, key)
+        return FileResponse(
+            benchmarks.saved_path(root, key), filename=f"{key}_ranges.csv"
+        )
 
     @app.get("/api/runs")
     def list_runs() -> list[dict]:

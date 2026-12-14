@@ -66,8 +66,7 @@ def web(args: argparse.Namespace) -> None:
     from freethrow.web.server import create_app
 
     print(f"Open http://127.0.0.1:{args.port} in your browser. Press Ctrl+C here to stop.")
-    # 127.0.0.1 keeps the site on this computer. There is no login yet (NFR-S01).
-    app = create_app(Path("data/web"))
+    app = create_app(args.root)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 
@@ -116,7 +115,22 @@ def main() -> None:
 
     site = commands.add_parser("web", help="open the website on this computer")
     site.add_argument("--port", type=int, default=8000)
+    site.add_argument("--root",type=Path,default=Path("data/web"))
     site.set_defaults(action=web)
+
+    from freethrow.registry import Registry, ROLES
+    from freethrow.storage import snapshot
+    from getpass import getpass
+    accounts=commands.add_parser("create-user",help="provision a coded workstation account")
+    accounts.add_argument("code")
+    accounts.add_argument("role", choices=ROLES)
+    accounts.add_argument("--root",type=Path,default=Path("data/web"))
+    accounts.set_defaults(action=lambda a: Registry(a.root).add_user(a.code,a.role,getpass("Password (12+ characters): ")))
+    for name in ("backup","restore"):
+        maintenance=commands.add_parser(name,help="copy database and artifacts to a new directory")
+        maintenance.add_argument("source",type=Path)
+        maintenance.add_argument("destination",type=Path)
+        maintenance.set_defaults(action=lambda a, restore=name=="restore": snapshot(a.source,a.destination,restore))
 
     args = parser.parse_args()
     try:

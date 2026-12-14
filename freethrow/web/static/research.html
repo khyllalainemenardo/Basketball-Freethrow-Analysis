@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-  <head>
+  <head><link rel="icon" href="data:,">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <title>Reference evaluation</title>
@@ -136,7 +136,7 @@
             </select></label
           ><label>Annotator or reviewer code<input id="code" /></label
           ><label
-            >Reference CSV<input type="file" id="csv" accept=".csv" /></label
+            >Agreement reviewed<select id="review-agreement"></select></label><label>Review decision or exclusion reason<input id="decision" maxlength="500" /></label><label>Reference CSV<input type="file" id="csv" accept=".csv" /></label
           ><button id="import">Import version</button>
         </div>
         <ul id="refs"></ul>

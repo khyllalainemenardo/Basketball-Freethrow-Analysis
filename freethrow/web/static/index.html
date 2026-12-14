@@ -10,7 +10,7 @@
 <body>
   <header class="band">
     <a class="brand" href="#">Free-Throw Analysis</a>
-    <nav>
+    <nav><a href="/workstation.html">Study workstation</a>
       <a href="#clips">Clips</a>
       <a href="#angles">Angles</a>
       <a href="#filming">Filming</a>
@@ -38,11 +38,16 @@
 
       <form id="add">
         <h2>Analyse a clip</h2>
+        <label>Registered trial<select id="trial-code" name="trial" required></select></label>
+        <label>First original frame<input type="number" min="0" value="0" name="first_frame" required></label>
+        <label>Last original frame (optional)<input type="number" min="0" name="last_frame"></label>
+        <label class="check"><input type="checkbox" name="quality" value="true" required> I checked the orientation, visibility and single attempt.</label>
         <label class="file" for="file">
           <strong id="file-name">Choose a video</strong>
           <span id="file-info">MP4 or MOV, up to 500 MB</span>
           <input type="file" id="file" name="file" accept=".mp4,.mov,video/mp4,video/quicktime" required>
         </label>
+        <video id="upload-preview" controls muted preload="metadata" hidden style="width:100%;max-height:260px"></video>
         <fieldset>
           <legend>Shooting hand</legend>
           <label class="check"><input type="radio" name="hand" value="right" required> Right</label>

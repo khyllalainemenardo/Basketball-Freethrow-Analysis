@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-  <head>
+  <head><link rel="icon" href="data:,">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <title>Coach report</title>
@@ -18,10 +18,13 @@
         text-align: left;
         border-bottom: 1px solid #ddd;
       }
+      .coach-table {max-width:100%;overflow-x:auto;}
+      #context {overflow-wrap:anywhere;}
       .note {
         max-width: 70ch;
       }
       @media print {
+        .coach-table {overflow:visible;}
         body > *:not(main),
         main > *:not(#report),
         #report button {

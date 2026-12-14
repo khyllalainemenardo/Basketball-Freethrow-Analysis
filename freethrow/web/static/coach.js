@@ -74,7 +74,10 @@ function render(data) {
     );
   }
   p.append(node("h2", "Measurements by phase"));
-  p.append(table(data.measurements ?? []));
+  const container = node("div");
+  container.className="coach-table";
+  container.append(table(data.measurements ?? []));
+  p.append(container);
   if (data.assessment) {
     const a = data.assessment, primary = a.timing[0];
     p.append(node("h2", "Release and elbow height"), node("p", a.limitation),
@@ -84,7 +87,7 @@ function render(data) {
       p.append(node("p", row.phase.replaceAll("_", " ") + ": elbow height ratio " + (row.estimate?.toFixed(3) ?? "NA")));
     const viewer = node("a", "Review the shooting arm frame by frame");
     viewer.href = "/#run=" + encodeURIComponent(run);
-    p.append(viewer);
+    if(data.can_view_video)p.append(viewer);
   }
   p.append(node("h2", "Limitations"));
   const list = node("ul");

@@ -73,13 +73,17 @@ def test_multiple_conditions_common_pairs(client, clip, monkeypatch):
 
     monkeypatch.setitem(freethrow.run.ADAPTERS, "movenet", MissingWrist)
     monkeypatch.setattr("freethrow.web.server.find_spec", lambda name: True)
+    # Freeze the synthetic adapter version used by this controlled comparison.
+    version=client.post("/api/protocols",json=dict(study="study",description="Synthetic second model",
+        views=["side","front"],fps=["native"],thresholds={"mediapipe":0.5,"movenet":0.5},locked=True)).json()
+    client.post("/api/trials",json=dict(code="pair",participant="P",protocol=version["id"],outcome="unknown")).raise_for_status()
     ids = []
     for model, view in [
         ("mediapipe", "side"),
         ("movenet", "side"),
         ("movenet", "front"),
     ]:
-        job = send(client, clip, model=model, view=view, **GOOD).json()["id"]
+        job = send(client, clip, model=model, view=view, trial="pair", **GOOD).json()["id"]
         assert wait(client, job)["state"] == "done"
         ids.append(job)
     base = "/api/research/" + ids[0]

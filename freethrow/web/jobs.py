@@ -32,13 +32,18 @@ class Jobs:
         self._worker = ThreadPoolExecutor(max_workers=1)
         self._progress: dict[str, float | None] = {}  # None = waiting; only unfinished jobs
         self._stopping = False
+        self._withdrawn = set()
+
+    def withdraw(self, ids):
+        self._withdrawn.update(job for job in ids if job in self._progress)
 
     def close(self) -> None:
         self._stopping = True
         self._worker.shutdown(cancel_futures=True)
 
     def add(self, file: BinaryIO, name: str, hand: str, fps: float | None,
-            model: str = "mediapipe", view: str = "unspecified", min_confidence: float = 0.5) -> str:
+            model: str = "mediapipe", view: str = "unspecified", min_confidence: float = 0.5, first_frame=0, last_frame=None, trial_record=None,
+            on_validated=None) -> str:
         """Save and check the clip, then queue it. Raises ValueError if it is unusable."""
         suffix = Path(name).suffix.lower()
         if suffix not in TYPES:
@@ -59,10 +64,16 @@ class Jobs:
                 "hand": hand, "model": model, "view": view, "min_confidence": min_confidence,
                 "fps": fps,
                 "added": datetime.now().astimezone().isoformat(timespec="seconds"),
-                "consent_confirmed": True,
+                "consent_confirmed": True, "first_frame":first_frame, "last_frame":last_frame,
+                "trial_record":trial_record,
                 "error": None,
             }
+            end = info.frame_count - 1 if last_frame is None else last_frame
+            if not 0 <= first_frame <= end < info.frame_count or ((first_frame+step-1)//step)*step > end:
+                raise ValueError("Choose a segment containing at least one sampled original frame")
             self._write(job_id, job)
+            if on_validated:
+                on_validated(job_id, clip, info)
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -72,6 +83,8 @@ class Jobs:
 
     def _analyse(self, job_id: str, clip: Path, job: dict, expected: int) -> None:
         def on_frame(frames: int) -> None:
+            if job_id in self._withdrawn:
+                raise ValueError("Consent withdrawn during analysis")
             if self._stopping:
                 raise Stopped
             # The expected count is an estimate, so never claim 100% before the end.
@@ -81,6 +94,7 @@ class Jobs:
         try:
             analyze_clip(
                 clip, clip.parent, hand=job["hand"], fps=job["fps"], clip_name=job["name"],
+                first_frame=job["first_frame"], last_frame=job["last_frame"], trial_record=job["trial_record"],
                 model=job["model"], view=job["view"], min_confidence=job["min_confidence"], overlay=False, on_frame=on_frame,
             )  # fmt: skip
         except Stopped:
@@ -90,9 +104,12 @@ class Jobs:
             self._write(job_id, job | {"error": str(error) or type(error).__name__})
         finally:
             self._progress.pop(job_id, None)
+            self._withdrawn.discard(job_id)
 
     def _write(self, job_id: str, job: dict) -> None:
-        (self.root / job_id / "job.json").write_text(json.dumps(job, indent=2), encoding="utf-8")
+        path=self.root/job_id/"job.pending.json"
+        path.write_text(json.dumps(job, indent=2), encoding="utf-8")
+        path.replace(self.root/job_id/"job.json")
 
     def status(self, job_id: str) -> dict | None:
         # Look at the progress first: a job that ends in between then shows as finished.

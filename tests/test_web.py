@@ -32,7 +32,16 @@ class FakePose:
 def client(tmp_path, monkeypatch):
     monkeypatch.setitem(freethrow.run.ADAPTERS, "mediapipe", FakePose)
     FakePose.gate.set()
+    import secrets
+    from freethrow.registry import Registry
+    password=secrets.token_urlsafe()
+    Registry(tmp_path/"web").add_user("testResearcher","researcher",password)
     with TestClient(create_app(tmp_path / "web"), base_url="http://127.0.0.1") as client:
+        assert client.post("/api/login", json={"code":"testResearcher","password":password}).status_code==200
+        protocol=client.post("/api/protocols",json=dict(study="study",description="Synthetic",
+            views=["side","unspecified","front"],fps=["native","30"],thresholds={"mediapipe":0.5,"movenet":0.5},locked=True)).json()
+        assert client.post("/api/participants",json=dict(code="P",hand="right",cohort="pilot",consent_date="2025-01-01")).status_code==201
+        assert client.post("/api/trials",json=dict(code="T",participant="P",protocol=protocol["id"],outcome="unknown")).status_code==201
         yield client
 
 
@@ -47,7 +56,7 @@ def clip(tmp_path):
 
 
 def send(client, content, name="my shot.mp4", headers=None, **data):
-    return client.post("/api/runs", files={"file": (name, content)}, data=data, headers=headers)
+    return client.post("/api/runs", files={"file": (name, content)}, data={"trial":"T","quality":"true",**data}, headers=headers)
 
 
 def wait(client, job_id):
@@ -66,7 +75,7 @@ def test_upload_to_result_to_delete(client, clip):
     assert wait(client, job_id)["state"] == "done"
 
     result = client.get(f"/api/runs/{job_id}/result").json()
-    assert result["settings"]["clip"] == "my shot.mp4"
+    assert result["settings"]["clip"] == "T_unspecified.mp4"
     assert [frame["frame"] for frame in result["frames"]] == [0, 1, 2, 3, 4, 5]
     assert result["frames"][0]["joints"]["shoulder"] == [50, 0]
     assert client.get(f"/api/runs/{job_id}/clip").content == clip

@@ -117,9 +117,14 @@ async function drawRuns() {
   if (runs.some((run) => run.state === "running" || run.state === "waiting")) timer = setTimeout(drawRuns, 2000);
 }
 
+let previewUrl;
 function showFile() {
   const file = $("file").files[0];
   $("file-name").textContent = file ? file.name : "Choose a video";
+  const player=$("upload-preview");
+  if(previewUrl)URL.revokeObjectURL(previewUrl);
+  player.hidden=!file;
+  if(file){previewUrl=URL.createObjectURL(file);player.src=previewUrl;}else{player.removeAttribute("src");player.load();}
   $("file-info").textContent = file ? `${(file.size / 1024 ** 2).toFixed(1)} MB` : "MP4 or MOV, up to 500 MB";
 }
 
@@ -131,6 +136,14 @@ $("show-pose").addEventListener("change", (event) => { $("photo-pose").style.dis
 // The page still works if the photo is not there.
 $("photo").querySelector("img").addEventListener("error", () => { $("photo").hidden = true; });
 
+fetch("/api/session").then(async r=>{
+  if (!r.ok || (await r.json()).user?.role!=="researcher"){location.replace("/workstation.html");return;}
+  const res=await fetch("/api/registry");
+  if(!res.ok)return;
+  const db=await res.json();
+  const active=db.trials.filter(t=>db.consents.filter(c=>c.participant===t.participant).at(-1)?.status==="active");
+  $("trial-code").replaceChildren(...active.map(t=>new Option(t.code+" · "+t.participant,t.code)));
+});
 fetch("/api/models").then(r=>r.json()).then(m=>{ $("movenet").disabled=!m.movenet; if(!m.movenet)$("model-hint").textContent="Enable MoveNet with uv sync --extra movenet"; }).catch(()=>{});
 
 $("add").addEventListener("submit", async (event) => {
@@ -140,6 +153,7 @@ $("add").addEventListener("submit", async (event) => {
   $("submit").textContent = "Adding the clip…";
   try {
     const form = new FormData(event.target);
+    if(!form.get("last_frame"))form.delete("last_frame");
     const models = form.getAll("models");
     if (!models.length) throw Error("Select at least one model.");
     const runs = [];
@@ -206,12 +220,13 @@ function showResult(id, result) {
   canvas.height = result.settings.height;
   $("r-done").hidden = false;
   $("video-error").hidden = true;
-  frameMode = false;
-  video.hidden = false;
+  frameMode = (s.first_frame ?? 0) > 0 || s.last_frame != null;
+  video.hidden = frameMode;
   preview.hidden = true;
   canvas.hidden = false;
-  $("play").disabled = false;
-  video.src = `/api/runs/${id}/clip`;
+  $("play").disabled = frameMode;
+  if (frameMode) {video.pause();video.removeAttribute("src");video.load();}
+  else video.src = `/api/runs/${id}/clip`;
   $("get-angles").href = `/api/runs/${id}/measurements.csv`;
   $("get-joints").href = `/api/runs/${id}/keypoints.csv`;
   $("numbers").open = false;

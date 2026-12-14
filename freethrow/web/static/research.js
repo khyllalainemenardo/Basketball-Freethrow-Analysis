@@ -58,14 +58,24 @@ function action(id, fn) {
 }
 async function refresh() {
   data = await request();
-  const benches = await benchRequest();
+  const blind = data.role === "annotator";
+  const benches = blind ? [] : await benchRequest();
+  if (blind || data.role === "reviewer") {
+    for (const section of document.querySelectorAll("main section")) {
+      const title = section.querySelector("h2")?.textContent || "";
+      const allowed = blind ? ["Independent annotation"] : ["Reference versions","Annotator agreement"];
+      section.hidden = !allowed.includes(title);
+    }
+  }
+  if (blind) {el("rater").value=data.actor; el("rater").readOnly=true;}
+
   const s = data.settings;
   el("context").textContent = [
     s.clip,
     s.hand + " hand",
     s.model,
-    s.analysed_fps + " FPS",
-  ].join(" · ");
+    s.analysed_fps ? s.analysed_fps + " FPS" : "",
+  ].filter(Boolean).join(" · ");
   options(
     "others",
     data.candidates.map((c) => [
@@ -100,6 +110,7 @@ async function refresh() {
     "saved",
     data.reports.map((id) => [id, id.slice(0, 12)]),
   );
+  options("review-agreement",[["","External reviewed source"],...data.agreements.map(id=>[id,id.slice(0,12)])]);
   options("benchmark", [
     ["", "No approved ranges"],
     ...benches.map((meta) => [
@@ -152,7 +163,7 @@ function displayFrame() {
   marks();
 }
 el("phase").onchange = () => {
-  el("frame").value = selected()?.frame ?? 0;
+  el("frame").value = selected()?.frame ?? Number(el("frame").min);
   displayFrame();
 };
 el("frame").onchange = () => {
@@ -198,6 +209,7 @@ async function store(file, kind, code) {
   const form = new FormData();
   form.append("file", file, "labels.csv");
   form.append("kind", kind);
+  if (kind === "reviewed") {form.append("decision", el("decision").value);form.append("agreement_id",el("review-agreement").value); }
   form.append("code", code);
   const r = await request("/references", "POST", form);
   await refresh();
@@ -284,7 +296,8 @@ action("agree", async () => {
       el("max-deg").value === "" ? null : Number(el("max-deg").value),
   });
   await refresh();
-  el("differences").replaceChildren();
+  el("differences").replaceChildren(node("p",r.scope));
+  table(el("differences"),Object.entries(r.statistics).map(([measure,stats])=>({measure,...stats})),["measure","n","icc_a1","bias","lower_loa","upper_loa"]);
   table(el("differences"), r.differences, [
     "phase",
     "measure",
@@ -356,6 +369,7 @@ function render(r) {
     "measure",
     "unit",
     "measured",
+    "mean_normalized_pixel_error",
     "mae",
     "rmse",
     "bias",
@@ -487,6 +501,8 @@ action("load", async () =>
     "phase",
     data.phases.map((p) => [p, p]),
   );
-  el("frame").max = data.frame_count - 1;
+  el("frame").min = data.settings.first_frame ?? 0;
+  el("frame").max = data.settings.last_frame ?? data.frame_count - 1;
+  el("frame").value=el("frame").min;
   displayFrame();
 })().catch((e) => (el("notice").textContent = e.message));

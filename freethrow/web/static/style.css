@@ -319,3 +319,96 @@ th { position: sticky; top: 0; background: #fff; }
   .downloads { flex-direction: column; align-items: stretch; }
   .downloads .button { width: 100%; }
 }
+
+/* Research / reference evaluation page */
+.research-page { background: #fbf9f9; }
+.research-main { display: grid; gap: 20px; padding-top: 18px; padding-bottom: 32px; }
+.research-head { margin-bottom: 4px; }
+.nav-back { color: var(--maroon); font-size: 14px; font-weight: 700; text-decoration: none; padding: 8px 0; border-bottom: 2px solid transparent; }
+.nav-back:hover { border-bottom-color: var(--maroon); }
+.research-notice { margin: 4px 0 0; padding: 10px 14px; background: #fff8f7; border: 1px solid #ecdedd; border-left: 4px solid var(--maroon); border-radius: 4px; color: #5a2a2f; font-size: 14px; line-height: 1.6; max-width: 900px; }
+.research-notice:empty { display: none; }
+.research-panel { display: grid; gap: 16px; }
+.research-lead { margin: 0; max-width: 78ch; }
+
+.research-controls { align-items: end; gap: 12px 14px; }
+.research-controls label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: #4f4a4b; min-width: 160px; }
+.research-controls input,
+.research-controls select { min-height: 42px; padding: 9px 12px; border: 1px solid #d8d1d2; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; min-width: 0; }
+.research-controls input:focus,
+.research-controls select:focus { outline: 2px solid #ead7da; border-color: #b9939a; }
+.research-controls input[type="file"] { padding: 7px 10px; background: #fcfbfb; }
+.research-controls .button,
+.research-controls .control-btn { align-self: end; }
+
+.annotation-layout { display: grid; grid-template-columns: minmax(0, auto) minmax(220px, 1fr); gap: 20px; align-items: start; }
+.annotation-surface-wrap { min-width: 0; }
+#surface { position: relative; width: fit-content; max-width: 100%; background: #161314; border-radius: 6px; overflow: hidden; border: 1px solid #2a2526; line-height: 0; }
+#plain { display: block; max-width: 100%; max-height: 58vh; width: auto; height: auto; cursor: crosshair; }
+#points { position: absolute; inset: 0; pointer-events: none; }
+#points span { position: absolute; transform: translate(-50%, -50%); width: 12px; height: 12px; border: 2px solid #fff; background: #a12a45; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
+.annotation-side { padding: 16px 18px; background: #faf7f7; border: 1px solid #eadfe0; border-left: 4px solid var(--maroon); border-radius: 6px; min-width: 0; }
+.annotation-side .transport-label { display: block; margin-bottom: 8px; }
+.marked-list { margin: 0; font-size: 14px; line-height: 1.75; color: #4f4a4b; overflow-wrap: anywhere; min-height: 1.75em; }
+.marked-list:empty::before { content: "No joints marked for this phase yet."; color: #7a7576; }
+
+.research-save-row { padding-top: 4px; border-top: 1px solid #efe9ea; }
+
+.research-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.research-list:empty { display: none; }
+.research-list li { padding: 10px 12px; background: #fbf9f9; border: 1px solid #ece7e7; border-radius: 6px; font-size: 14px; line-height: 1.6; color: #4f4a4b; }
+.research-list a { color: var(--maroon); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+.research-table-wrap { overflow: auto; }
+.research-table-wrap:empty { display: none; }
+.research-table-wrap table,
+#report table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.research-table-wrap th, .research-table-wrap td,
+#report th, #report td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #ece7e7; vertical-align: middle; }
+.research-table-wrap th,
+#report th { background: #faf8f8; color: #4f4a4b; font-size: 12px; letter-spacing: 0.02em; text-transform: capitalize; white-space: nowrap; }
+.research-table-wrap tbody tr:hover,
+#report tbody tr:hover { background: #fcf9f9; }
+#report { overflow: auto; display: grid; gap: 14px; }
+#report:empty::before { content: "No report loaded yet. Evaluate a reviewed reference or open a saved report."; color: #7a7576; font-size: 14px; line-height: 1.6; }
+#report h2 { font-size: 28px; margin: 0; color: var(--ink); }
+#report h3 { font-size: 18px; margin: 10px 0 0; color: var(--ink); padding-top: 10px; border-top: 1px solid #efe9ea; }
+#report p { margin: 0; max-width: 900px; line-height: 1.7; color: #4f4a4b; font-size: 15px; }
+#report p:first-of-type { color: var(--ink); }
+#report a { color: var(--maroon); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; margin-right: 10px; }
+#report button { min-height: 42px; padding: 10px 16px; border-radius: 6px; border: 1px solid #d6cbcd; background: #fff; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; margin-right: 8px; }
+#report button:hover { background: #faf7f7; border-color: #bfaeb1; }
+#report select { min-height: 40px; padding: 8px 12px; border: 1px solid #d8d1d2; border-radius: 6px; background: #fff; font: inherit; font-size: 14px; max-width: 100%; }
+#report meter { width: 96px; height: 10px; vertical-align: middle; }
+#report meter::-webkit-meter-bar { background: #efe8e9; border: 1px solid #ddd3d4; border-radius: 999px; }
+#report meter::-webkit-meter-optimum-value { background: var(--maroon); border-radius: 999px; }
+
+.evaluate-controls .multi-select { min-height: 96px; padding: 8px; }
+.evaluate-controls label { min-width: 220px; }
+
+@media (max-width: 980px) {
+  .annotation-layout { grid-template-columns: minmax(0, 1fr); }
+  .annotation-side { max-width: 100%; }
+}
+@media (max-width: 700px) {
+  .research-controls { flex-direction: column; align-items: stretch; }
+  .research-controls label { min-width: 0; width: 100%; }
+  .research-controls .button,
+  .research-controls .control-btn { width: 100%; }
+  #report h2 { font-size: 24px; }
+}
+
+@media print {
+  .research-page > *:not(main),
+  .research-main > *:not(#report),
+  #report button,
+  #report a,
+  #report select { display: none !important; }
+  .research-main { padding: 0; display: block; }
+  #report { overflow: visible; border: 0; padding: 0; box-shadow: none; display: block; }
+  #report:empty::before { display: none; }
+  #report table { font-size: 8pt; table-layout: fixed; min-width: 0; width: 100%; }
+  #report th, #report td { white-space: normal; overflow-wrap: anywhere; position: static; padding: 4px; }
+  #report meter { max-width: 90%; }
+  @page { size: landscape; margin: 10mm; }
+}

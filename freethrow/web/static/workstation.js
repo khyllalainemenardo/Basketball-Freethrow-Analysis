@@ -9,11 +9,13 @@ async function api(path,body){
 function options(id,rows){el(id).replaceChildren(...rows.map(([value,label])=>new Option(label,value)));}
 function form(id,callback){el(id).onsubmit=async e=>{
   e.preventDefault();const button=e.currentTarget.querySelector("button");button.disabled=true;
-  try{await callback(new FormData(el(id)));await refresh();}catch(err){el("status").textContent=err.message;}finally{button.disabled=false;}
+  try{await callback(new FormData(el(id)));await refresh();}catch(err){el(id==="login"?"login-status":"status").textContent=err.message;}finally{button.disabled=false;}
 };}
 async function refresh(){
-  const me=(await api("session")).user;if(!me){el("status").textContent="Sign in to access study records.";return;}el("identity").textContent=me.code+" · "+me.role;
-  el("login").hidden=true;el("login").style.display="none";el("logout").hidden=false;
+  const me=(await api("session")).user;if(!me)return;
+  el("guest").hidden=true;el("guest-nav").hidden=true;el("workspace").hidden=false;el("account-nav").hidden=false;
+  el("identity").textContent=me.code+" · "+me.role;
+  el("workspace-analysis").hidden=el("analyse-link").hidden=me.role!=="researcher";
   el("manage").hidden=me.role!=="researcher";el("assignments").hidden=false;
   if(me.role==="researcher"){
     const db=await api("registry"), config=p=>[p.id,p.study+" v"+p.version];
@@ -31,7 +33,7 @@ async function refresh(){
   const tasks=await api("tasks");el("tasks").replaceChildren(...tasks.map(t=>{const li=document.createElement("li"),a=document.createElement("a");a.href=t.url;a.textContent=t.label;li.append(a);return li;}));
   if(!tasks.length)el("tasks").textContent="No eligible records available.";
 }
-form("login",async f=>{await api("login",Object.fromEntries(f));el("login").reset();el("status").textContent="Signed in.";});
+form("login",async f=>{await api("login",Object.fromEntries(f));el("login").reset();if((await api("me")).role==="researcher")location.assign("/");});
 form("protocol",async f=>{const r=await api("protocols",{study:f.get("study"),description:f.get("description"),views:f.getAll("views"),fps:f.getAll("fps"),thresholds:{mediapipe:Number(f.get("mediapipe")),movenet:Number(f.get("movenet"))}});el("status").textContent="Saved configuration version "+r.version;});
 form("lock",async()=>{await api("protocols/"+el("versions").value+"/lock",{});el("status").textContent="Configuration locked.";});
 form("participant",async f=>{await api("participants",Object.fromEntries(f));el("status").textContent="Consent recorded.";});
@@ -46,4 +48,4 @@ el("summarize").onsubmit=async e=>{e.preventDefault();try{
   for(const row of rows){const tr=t.insertRow();for(const key of fields){const v=row[key];tr.insertCell().textContent=typeof v==="number"?Number(v.toFixed(3)):v??"NA";}}target.append(t);const download=document.createElement("a");download.href="/api/summary.csv?"+new URLSearchParams({study:el("study-filter").value,cohort:el("cohort-filter").value});download.textContent="Download grouped CSV";target.append(download);
 }catch(err){el("status").textContent=err.message;}};
 el("logout").onclick=async()=>{await api("logout",{});location.reload();};
-refresh().catch(err=>el("status").textContent=err.message);
+refresh().catch(err=>(el("workspace").hidden?el("login-status"):el("status")).textContent=err.message);

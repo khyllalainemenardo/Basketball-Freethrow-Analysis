@@ -1,16 +1,62 @@
-<!doctype html><html lang="en"><head><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Study workstation · Free-Throw Analysis</title><link rel="stylesheet" href="style.css"><style>
-main{max-width:76rem;margin:auto}section{margin:2rem 0}form{display:flex;gap:.8rem;align-items:end;flex-wrap:wrap;margin:1rem 0}label{display:grid;gap:.3rem}input,select,textarea{max-width:100%;padding:.45rem}#summary-table{overflow:auto}summary{cursor:pointer}th,td{padding:.4rem;text-align:left}header{display:flex;align-items:center;gap:2rem}#status{min-height:1.5rem}
-</style></head><body><header class="band"><strong>Free-Throw Analysis</strong><span id="identity"></span><button id="logout" hidden>Sign out</button></header>
-<main class="band"><h1>Study workstation</h1><p id="status" role="status"></p>
-<form id="login"><label>Account code<input name="code" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form>
-<section id="manage" hidden><h2>Study configuration</h2>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study workstation · Free-Throw Analysis</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body class="station"><header class="band"><a class="brand" href="/">Free-Throw Analysis</a>
+<nav id="guest-nav"><a href="#login">Sign in</a><a href="#angles">Angles</a><a href="#filming">Filming</a></nav>
+<nav id="account-nav" hidden><a id="workspace-analysis" href="/" hidden>Clip analysis</a><a href="#assignments">Records</a><button id="logout">Sign out</button></nav></header>
+<main>
+<div id="guest"><section class="hero band">
+<div class="intro"><h1>See what a pose model sees in a free throw</h1><p>Explore the five projected body angles. Sign in to analyse a clip or open your study records.</p></div>
+      <figure id="photo">
+        <div class="frame">
+          <img src="hero.jpg" width="1600" height="900" alt="A player in a teal number 12 jersey shoots over a defender on an outdoor court, seen from behind the shooter.">
+          <svg id="photo-pose" viewBox="0 0 1600 900" aria-hidden="true"></svg>
+        </div>
+        <figcaption>
+          <label class="check"><input type="checkbox" id="show-pose" checked> Show the joints MediaPipe found</label>
+          <p>The legs fit well, but both arms are wrong, even though the model was 97% sure of the right wrist. Checking mistakes like these is the point of our study.</p>
+          <p class="credit">Photo: Eji Pahaganas, The Technologian. An example only, not study data.</p>
+        </figcaption>
+      </figure>
+
+<form id="login" class="login-panel"><h2>Sign in to your workstation</h2>
+<label>Account code<input name="code" required autocomplete="username"></label>
+<label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+<button class="primary">Sign in</button><p id="login-status" role="status"></p></form></section>
+    <section class="band tint" id="angles">
+      <h2>The five angles</h2>
+      <p>They are measured on the flat image, so they are not true 3D joint angles.</p>
+      <ul id="angle-list"></ul>
+    </section>
+
+    <section class="band" id="filming">
+      <h2>Filming a clip the model can read</h2>
+      <ul class="tips">
+        <li><strong>One player in view.</strong> The model follows one person and can jump to someone else.</li>
+        <li><strong>Keep the camera still,</strong> on a tripod or a steady surface.</li>
+        <li><strong>Film the shooting side,</strong> with nothing in front of the arm.</li>
+        <li><strong>Fill the frame,</strong> from the shoes to above the raised hand. Use 1080p.</li>
+      </ul>
+    </section>
+</div>
+<div id="workspace" hidden>
+<section class="band station-title"><div><h1>Study workstation</h1><p id="identity"></p></div><a id="analyse-link" class="button primary" href="/#add" hidden>Analyse a clip</a></section>
+<p id="status" class="station-status" role="status"></p>
+<div id="manage" hidden><section class="band station-section"><h2>Study configuration</h2>
 <form id="protocol"><label>Study code<input name="study" required pattern="[A-Za-z0-9_-]+"></label><label>Protocol description<input name="description" required maxlength="1000"></label>
 <label>Views<select name="views" multiple required><option selected>side</option><option>front</option><option>oblique</option></select></label><label>Sampling<select multiple name="fps" required><option selected>native</option><option>30</option></select></label>
 <label>MediaPipe cutoff<input name="mediapipe" type="number" value="0.5" min="0" max="1" step="any" required></label><label>MoveNet cutoff<input name="movenet" type="number" value="0.5" min="0" max="1" step="any" required></label>
 <button>Save new version</button></form><form id="lock"><label>Configuration<select id="versions" required></select></label><button>Lock version</button></form>
-<h2>Participant consent</h2><form id="participant"><label>Participant code<input name="code" required pattern="[A-Za-z0-9_-]+"></label><label>Shooting hand<select name="hand"><option>right</option><option>left</option></select></label><label>Cohort<select name="cohort"><option>pilot</option><option>held-out</option></select></label><label>Signed consent date<input name="consent_date" type="date" required></label><button>Register participant</button></form>
+</section><section class="band station-section tint"><h2>Participant consent</h2><form id="participant"><label>Participant code<input name="code" required pattern="[A-Za-z0-9_-]+"></label><label>Shooting hand<select name="hand"><option>right</option><option>left</option></select></label><label>Cohort<select name="cohort"><option>pilot</option><option>held-out</option></select></label><label>Signed consent date<input name="consent_date" type="date" required></label><button>Register participant</button></form>
 <form id="withdraw"><label>Participant<select id="withdraw-code" required></select></label><button>Record withdrawal</button></form>
-<div id="withdrawn-runs"></div><h2>Trials</h2><form id="trial"><label>Trial code<input name="code" required pattern="[A-Za-z0-9_-]+"></label><label>Participant<select name="participant" id="people" required></select></label><label>Locked configuration<select name="protocol" id="locked" required></select></label><label>Shot outcome<select name="outcome"><option>unknown</option><option>made</option><option>missed</option></select></label><label>Permitted coach code (optional)<input name="coach"></label><button>Register trial</button></form>
-<a href="/#add">Open video upload and results</a>
-<h2>Study results</h2><form id="summarize"><label>Study<select id="study-filter"></select></label><label>Cohort<select id="cohort-filter"><option value="">Both cohorts</option><option>pilot</option><option>held-out</option></select></label><button>Show grouped results</button></form><div id="summary-table"></div></section>
-<section id="assignments" hidden><h2>Available records</h2><ul id="tasks"></ul></section></main><script src="workstation.js"></script></body></html>
+<div id="withdrawn-runs"></div></section><section class="band station-section"><h2>Trials</h2><form id="trial"><label>Trial code<input name="code" required pattern="[A-Za-z0-9_-]+"></label><label>Participant<select name="participant" id="people" required></select></label><label>Locked configuration<select name="protocol" id="locked" required></select></label><label>Shot outcome<select name="outcome"><option>unknown</option><option>made</option><option>missed</option></select></label><label>Permitted coach code (optional)<input name="coach"></label><button>Register trial</button></form>
+
+</section><section class="band station-section tint"><h2>Study results</h2><form id="summarize"><label>Study<select id="study-filter"></select></label><label>Cohort<select id="cohort-filter"><option value="">Both cohorts</option><option>pilot</option><option>held-out</option></select></label><button>Show grouped results</button></form><div id="summary-table"></div></section>
+</div>
+<section id="assignments" class="band station-section" hidden><h2>Available records</h2><ul id="tasks"></ul></section></div></main>
+  <footer class="band">
+    <p><strong>Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</strong></p>
+    <p>Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
+    <p>Capstone project, College of Computer Studies, Cebu Institute of Technology – University</p>
+  </footer>
+<script src="court.js"></script><script src="workstation.js"></script></body></html>

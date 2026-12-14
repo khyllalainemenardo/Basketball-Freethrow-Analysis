@@ -38,28 +38,30 @@
 
       <form id="add">
         <h2>Analyse a clip</h2>
-        <label>Registered trial<select id="trial-code" name="trial" required></select></label>
-        <label>First original frame<input type="number" min="0" value="0" name="first_frame" required></label>
-        <label>Last original frame (optional)<input type="number" min="0" name="last_frame"></label>
-        <label class="check"><input type="checkbox" name="quality" value="true" required> I checked the orientation, visibility and single attempt.</label>
         <label class="file" for="file">
           <strong id="file-name">Choose a video</strong>
           <span id="file-info">MP4 or MOV, up to 500 MB</span>
           <input type="file" id="file" name="file" accept=".mp4,.mov,video/mp4,video/quicktime" required>
         </label>
         <video id="upload-preview" controls muted preload="metadata" hidden style="width:100%;max-height:260px"></video>
+        <label>Registered trial<select id="trial-code" name="trial" required></select></label>
         <fieldset>
           <legend>Shooting hand</legend>
           <label class="check"><input type="radio" name="hand" value="right" required> Right</label>
           <label class="check"><input type="radio" name="hand" value="left"> Left</label>
         </fieldset>
-        <fieldset><legend>Pose models</legend><label class="check"><input type="checkbox" name="models" value="mediapipe" checked> MediaPipe Full v1</label><label class="check"><input type="checkbox" name="models" value="movenet" id="movenet" disabled> MoveNet Lightning v4</label><details><summary>Confidence cutoffs</summary><label>MediaPipe visibility<input id="cut-mediapipe" type="number" min="0" max="1" step="any" value="0.5"></label><label>MoveNet keypoint score<input id="cut-movenet" type="number" min="0" max="1" step="any" value="0.5"></label></details><small id="model-hint"></small></fieldset>
         <label>Camera view<select name="view"><option value="unspecified">Unspecified</option><option value="side">Side</option><option value="oblique">45° oblique</option><option value="front">Front</option></select></label>
         <label for="fps">Frames to analyse</label>
         <select id="fps" name="fps">
           <option value="">Every frame</option>
           <option value="30">30 per second (for 60 FPS clips)</option>
         </select>
+        <details class="clip-settings"><summary>Models and frame range</summary><div>
+        <fieldset><legend>Pose models</legend><label class="check"><input type="checkbox" name="models" value="mediapipe" checked> MediaPipe Full v1</label><label class="check"><input type="checkbox" name="models" value="movenet" id="movenet" disabled> MoveNet Lightning v4</label><details><summary>Confidence cutoffs</summary><label>MediaPipe visibility<input id="cut-mediapipe" type="number" min="0" max="1" step="any" value="0.5"></label><label>MoveNet keypoint score<input id="cut-movenet" type="number" min="0" max="1" step="any" value="0.5"></label></details><small id="model-hint"></small></fieldset>
+        <label>First original frame<input type="number" min="0" value="0" name="first_frame" required></label>
+        <label>Last original frame (optional)<input type="number" min="0" name="last_frame"></label>
+        </div></details>
+        <label class="check"><input type="checkbox" name="quality" value="true" required> I checked the orientation, visibility and single attempt.</label>
         <label class="check"><input type="checkbox" name="consent" value="true" required> The player agreed to be recorded and analysed for this study.</label>
         <button class="primary" id="submit">Analyse clip</button>
         <p class="error" id="add-error" role="alert" hidden></p>
@@ -144,6 +146,7 @@
     <p>Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
     <p>Capstone project, College of Computer Studies, Cebu Institute of Technology – University</p>
   </footer>
+  <script src="court.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

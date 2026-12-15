@@ -67,7 +67,10 @@ async function refresh() {
       section.hidden = !allowed.includes(title);
     }
   }
-  if (blind) {el("rater").value=data.actor; el("rater").readOnly=true;}
+  // The server records annotators and reviewers under their own account.
+  if (blind || data.role === "reviewer") {
+    for (const id of ["rater", "code"]) { el(id).value = data.actor; el(id).readOnly = true; }
+  }
 
   const s = data.settings;
   el("context").textContent = [
@@ -499,10 +502,16 @@ action("load", async () =>
   );
   options(
     "phase",
-    data.phases.map((p) => [p, p]),
+    data.phases.map((p) => [p, p.replaceAll("_", " ")]),
   );
   el("frame").min = data.settings.first_frame ?? 0;
   el("frame").max = data.settings.last_frame ?? data.frame_count - 1;
   el("frame").value=el("frame").min;
   displayFrame();
 })().catch((e) => (el("notice").textContent = e.message));
+
+// Sign out from this page too, then return to the sign-in page.
+document.getElementById("logout").onclick = async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.assign("/workstation.html");
+};

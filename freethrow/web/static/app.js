@@ -116,7 +116,9 @@ async function openRun(id) {
     $("r-state").textContent = run.state === "waiting" ? "Waiting for another clip to finish" : stateText(run);
     $("r-progress").value = run.progress;
     $("delete").hidden = busy;
+    $("retry").hidden = run.state !== "failed";
     show("r-error", run.state === "failed" ? `This clip could not be analysed. ${run.error}` : "");
+    if (run.retry_of) $("r-about").textContent += ` · retry of ${run.retry_of}`;
     if (busy) timer = setTimeout(openRun, 1000, id);
     if (run.state === "done") {
       const result = await api(`/${id}/result`);
@@ -340,12 +342,22 @@ function closeVideo() {
 }
 
 $("delete").addEventListener("click", async () => {
-  if (!confirm("Delete this video and its results from this computer? This cannot be undone.")) return;
+  if (!confirm("Delete this video and its results from the study storage? This cannot be undone.")) return;
   const id = opened;
   closeVideo();
   try {
     await api(`/${id}`, { method: "DELETE" });
     location.hash = "clips";
+  } catch (error) {
+    show("r-error", error.message);
+  }
+});
+
+// NFR-R01: the failed run stays on record; the retry gets its own run ID.
+$("retry").addEventListener("click", async () => {
+  try {
+    const run = await api(`/${opened}/retry`, { method: "POST" });
+    location.hash = `run=${run.id}`;
   } catch (error) {
     show("r-error", error.message);
   }
@@ -369,7 +381,7 @@ function route() {
   }
   frames = [];
   charts = [];
-  for (const part of ["r-done", "r-wait", "r-error", "delete"]) $(part).hidden = true;
+  for (const part of ["r-done", "r-wait", "r-error", "delete", "retry"]) $(part).hidden = true;
   $("r-name").textContent = "";
   $("r-about").textContent = "";
   scrollTo(0, 0);
@@ -385,4 +397,34 @@ fetch("/api/session").then(async r=>{
   const db=await res.json();
   const active=db.trials.filter(t=>db.consents.filter(c=>c.participant===t.participant).at(-1)?.status==="active");
   $("trial-code").replaceChildren(...active.map(t=>new Option(t.code+" · "+t.participant,t.code)));
+  if(!active.length){
+    // A disabled placeholder keeps the form from submitting and says why.
+    $("trial-code").replaceChildren(new Option("No registered trials yet","",true,true));
+    $("trial-code").options[0].disabled=true;
+    $("trial-hint").hidden=false;
+    return;
+  }
+  // Fill the form from the trial's participant and locked protocol, so it
+  // cannot offer a view, sampling or cutoff the server will refuse.
+  const viewNames = { side: "Side", oblique: "45° oblique", front: "Front" };
+  function applyTrial() {
+    const trial = active.find((t) => t.code === $("trial-code").value);
+    if (!trial) return;
+    const person = db.participants.find((p) => p.code === trial.participant);
+    const protocol = db.protocols.find((p) => p.id === trial.protocol);
+    if (person) document.querySelector(`input[name="hand"][value="${person.hand}"]`).checked = true;
+    if (!protocol) return;
+    const rules = typeof protocol.rules === "string" ? JSON.parse(protocol.rules) : protocol.rules;
+    const view = document.querySelector('select[name="view"]');
+    view.replaceChildren(...rules.views.map((v) => new Option(viewNames[v] ?? v, v)));
+    for (const option of $("fps").options) option.disabled = !rules.fps.includes(option.value || "native");
+    if ($("fps").selectedOptions[0]?.disabled) $("fps").value = [...$("fps").options].find((o) => !o.disabled)?.value ?? "";
+    for (const model of ["mediapipe", "movenet"]) {
+      if (rules.thresholds?.[model] != null) $("cut-" + model).value = rules.thresholds[model];
+    }
+    $("trial-rules").textContent = `Locked protocol ${protocol.study} v${protocol.version}: ${person?.hand ?? "?"}-handed participant; views and settings below follow it.`;
+    $("trial-rules").hidden = false;
+  }
+  $("trial-code").addEventListener("change", applyTrial);
+  applyTrial();
 });

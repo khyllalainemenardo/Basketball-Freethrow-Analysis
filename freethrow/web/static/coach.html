@@ -47,13 +47,19 @@
     </style>
   </head>
   <body>
-    <header class="band"><a class="brand" href="/">Free-Throw Analysis</a><nav><a href="/workstation.html">Study workstation</a></nav></header>
+    <header class="band"><a class="brand" href="/">Free-Throw Analysis</a><nav><a href="/workstation.html">Study workstation</a><button id="logout" type="button">Sign out</button></nav></header>
     <main class="band report-page"><div class="report-title">
       <h1>Coach report</h1>
       <p id="context"></p></div>
       <p id="notice" role="status"></p>
       <section id="report"></section>
+      <section id="report-list" hidden><h2>Your reports</h2><p class="help">Reports describe measurements only; they are not a diagnosis or a promise of improvement.</p><ul id="reports"></ul></section>
     </main>
+    <footer class="band">
+      <p><strong>Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</strong></p>
+      <p>Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
+      <p>Capstone project, College of Computer Studies, Cebu Institute of Technology – University</p>
+    </footer>
     <script src="coach.js"></script>
   </body>
 </html>

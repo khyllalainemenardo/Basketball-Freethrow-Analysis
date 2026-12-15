@@ -97,9 +97,33 @@ function render(data) {
   print.onclick = () => window.print();
   p.append(print);
 }
+async function listReports() {
+  const response = await fetch("/api/tasks");
+  if (response.status === 401) {
+    location.replace("/workstation.html");
+    return;
+  }
+  if (!response.ok) throw Error("Your reports could not be loaded.");
+  const tasks = await response.json();
+  el("report-list").hidden = false;
+  el("reports").replaceChildren(
+    ...tasks.map((task) => {
+      const item = node("li"), link = node("a", task.label);
+      link.href = task.url;
+      item.append(link);
+      return item;
+    }),
+  );
+  if (!tasks.length) el("reports").replaceChildren(node("li", "No reports have been shared with you yet."));
+}
+
+// Sign out from this page too, then return to the sign-in page.
+document.getElementById("logout").onclick = async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.assign("/workstation.html");
+};
 (async () => {
-  if (!run || !evaluation)
-    throw Error("Open this page from a saved evaluation report.");
+  if (!run || !evaluation) return listReports();
   const response = await fetch(
     "/api/research/" +
       encodeURIComponent(run) +

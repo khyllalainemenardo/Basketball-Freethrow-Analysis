@@ -27,11 +27,18 @@ async function refresh(){
       return button;
     }));
     options("people",active);options("withdraw-code",active);
-    options("versions",db.protocols.filter(p=>!p.locked).map(config));options("locked",db.protocols.filter(p=>p.locked).map(config));
+    const drafts=db.protocols.filter(p=>!p.locked).map(config);
+    options("versions",drafts);el("lock-help").hidden=drafts.length>0;el("lock").querySelector("button").disabled=!drafts.length;options("locked",db.protocols.filter(p=>p.locked).map(config));
     options("study-filter",[["","All studies"],...Array.from(new Set(db.protocols.map(p=>p.study)),s=>[s,s])]);
   }
+  el("task-help").textContent={
+    researcher:"Open a record to annotate frames, check agreement, evaluate estimates or read a saved report.",
+    annotator:"Open a record to mark the shooting-side joints and the four shot phases on plain frames. Your labels are saved under your own account; model estimates and the other annotator's labels stay hidden.",
+    reviewer:"Open a record to compare the two annotators' versions, record your decision and import the reviewed reference, which is then locked.",
+    coach:"Open a report to see the measurements for the trials you are permitted to view. Reports describe measurements only; they are not a diagnosis or a promise of improvement.",
+  }[me.role]??"";
   const tasks=await api("tasks");el("tasks").replaceChildren(...tasks.map(t=>{const li=document.createElement("li"),a=document.createElement("a");a.href=t.url;a.textContent=t.label;li.append(a);return li;}));
-  if(!tasks.length)el("tasks").textContent="No eligible records available.";
+  if(!tasks.length)el("tasks").textContent=me.role==="coach"?"No reports have been shared with you yet.":"No eligible records available yet.";
 }
 form("login",async f=>{await api("login",Object.fromEntries(f));el("login").reset();if((await api("me")).role==="researcher")location.assign("/");});
 form("protocol",async f=>{const r=await api("protocols",{study:f.get("study"),description:f.get("description"),views:f.getAll("views"),fps:f.getAll("fps"),thresholds:{mediapipe:Number(f.get("mediapipe")),movenet:Number(f.get("movenet"))}});el("status").textContent="Saved configuration version "+r.version;});

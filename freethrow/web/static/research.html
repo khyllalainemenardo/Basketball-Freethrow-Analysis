@@ -136,7 +136,8 @@
         <div class="controls research-controls evaluate-controls">
           <label>Reviewed version<select id="reviewed"></select></label>
           <label>Additional compatible runs<select multiple id="others" class="multi-select"></select></label>
-          <label>Fixed participant image height (px, optional)<input id="participant-height" type="number" min="1" step="any" /></label>
+          <label>Participant standing height in image (px, optional)<input id="participant-height" type="number" min="1" step="any" /></label>
+          <label>Image floor line (y px, optional)<input id="floor-line" type="number" min="0" step="any" title="Height of the floor under the shooter's feet, counted in pixels from the top of the original frame" /></label>
           <label>Approved ranges (optional)<select id="benchmark"></select></label>
           <button type="button" id="evaluate" class="button">Evaluate</button>
           <label>Saved report<select id="saved"></select></label>

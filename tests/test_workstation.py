@@ -100,9 +100,17 @@ def test_roles_consent_segments_and_scope(client, clip, tmp_path):
     assert store("reviewed").status_code == 422
     assert login(client, "R", passwords["R"]).status_code == 200
     ref = store("reviewed", "External fixture review").json()["id"]
+    too_low = client.post(
+        route + "/evaluations",
+        json={"reference": ref, "participant_height_px": 80, "floor_y_px": 10_000},
+    )
+    assert too_low.status_code in (400, 422)
     report = client.post(
-        route + "/evaluations", json={"reference": ref, "participant_height_px": 80}
+        route + "/evaluations",
+        json={"reference": ref, "participant_height_px": 80, "floor_y_px": 80},
     ).json()
+    assert report["assessment"]["version"] == 2
+    assert report["assessment"]["floor_y_px"] == 80
     assert any(
         r["normalized_pixel_error"] == pytest.approx(r["error"] / 80)
         for r in report["rows"]

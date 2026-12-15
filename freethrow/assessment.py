@@ -14,7 +14,7 @@ DEFINITIONS = {
     "shoulder_angle": "hip-shoulder-elbow internal angle",
     "forearm_from_vertical": "elbow-to-wrist angle from image up",
     WRIST: "180 minus elbow-wrist-index internal angle, unsigned, side view",
-    HEIGHT: "elbow y from image top divided by fixed participant image height in pixels",
+    HEIGHT: "image floor line y minus elbow y, divided by fixed participant standing height in image pixels",
 }
 LIMITATION = (
     "Projected single-camera estimates depend on view and visibility. Wrist bend cannot "
@@ -22,7 +22,17 @@ LIMITATION = (
 )
 
 
-def extra_measures(joints, view, scale):
+def _positive(value):
+    return value is not None and math.isfinite(value) and value > 0
+
+
+def extra_measures(joints, view, scale, floor=None):
+    """Wrist bend (side view) and elbow height above the calibrated floor line.
+
+    Elbow height follows SRS NFR-R04: the elbow's height above the image floor line,
+    as a share of the participant's standing height in the image. 1.0 means level
+    with the top of the head. Without a floor line or height it is NA.
+    """
     bend = None
     if view == "side" and {"elbow", "wrist", "index"} <= joints.keys():
         angle = internal_angle(joints["elbow"], joints["wrist"], joints["index"])
@@ -30,8 +40,8 @@ def extra_measures(joints, view, scale):
             bend = 180 - angle
     elbow = joints.get("elbow")
     height = (
-        elbow.y / scale
-        if elbow and scale and math.isfinite(scale) and scale > 0
+        (floor - elbow.y) / scale
+        if elbow and _positive(scale) and floor is not None and math.isfinite(floor)
         else None
     )
     return {WRIST: bend, HEIGHT: height}
@@ -64,7 +74,7 @@ def release_event(run):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def assess(run, reference, scale, catalog):
+def assess(run, reference, scale, catalog, floor=None):
     view = run.settings.get("view")
     manual = next(
         (r.source_frame for r in reference.frames if r.phase == "release"), None
@@ -93,7 +103,7 @@ def assess(run, reference, scale, catalog):
         [("estimated_release", event)] if event is not None else []
     ):
         values = run.measurements.get(frame, {}) | extra_measures(
-            run.joints.get(frame, {}), view, scale
+            run.joints.get(frame, {}), view, scale, floor
         )
         for metric in DEFINITIONS:
             value = values.get(metric)

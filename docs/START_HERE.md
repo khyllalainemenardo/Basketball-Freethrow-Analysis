@@ -58,10 +58,11 @@ catch this.
 
 ## Questions to settle with the adviser
 
-1. **Normalized elbow height (NFR-R04).** The SRS divides the elbow's image
-   position by body height. Image position starts at the top of the picture, so the
-   result changes when the camera tilts, even if the player does not move.
-   Suggestion: (ankle y − elbow y) ÷ body height. Not coded until decided.
+1. **Normalized elbow height (NFR-R04).** Coded as the SRS states: (image floor
+   line y − elbow y) ÷ standing height in the image, both entered at evaluation.
+   Still to agree with the PE expert: which calibration frame to measure them on,
+   and whether the SDD 2.1 wording ("protocol-defined image scale") should name
+   the floor line too.
 2. **Wrist and ankle angles.** The proposal includes them, but FR-07 labels only six
    joints. A wrist angle needs a hand point and an ankle angle needs a foot point.
    MediaPipe has both. Models using the standard 17 COCO joints, such as MoveNet

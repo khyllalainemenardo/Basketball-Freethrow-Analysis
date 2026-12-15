@@ -35,6 +35,7 @@ class AgreementRequest(BaseModel):
 class Evaluation(BaseModel):
     reference: str = Field(pattern=ID)
     participant_height_px: float | None = Field(None, gt=0, allow_inf_nan=False)
+    floor_y_px: float | None = Field(None, ge=0, allow_inf_nan=False)
     additional_runs: list[str] = Field(default_factory=list, max_length=8)
     benchmark: str | None = Field(None, pattern=ID)
 
@@ -46,15 +47,15 @@ def csv_file(path, rows):
         writer.writerows(rows)
 
 
-def evaluate(run, reference, scale=None):
+def evaluate(run, reference, scale=None, floor=None):
     comparison = compare(run, reference.frames)
-    for name in extra_measures({}, None, None):
+    for name in extra_measures({}, None, None, None):
         refs, estimates = {}, {}
         for label in reference.frames:
             view = run.settings.get("view")
-            refs[label.phase] = extra_measures(label.joints, view, scale)[name]
+            refs[label.phase] = extra_measures(label.joints, view, scale, floor)[name]
             points = run.joints.get(label.source_frame, {})
-            estimates[label.phase] = extra_measures(points, view, scale)[name]
+            estimates[label.phase] = extra_measures(points, view, scale, floor)[name]
         comparison.angles[name] = refs, estimates
     counts = coverage_counts(comparison)
     rows = []
@@ -136,9 +137,9 @@ def comparable(first, other):
     )
 
 
-def comparison_report(runs, ref, scale=None):
+def comparison_report(runs, ref, scale=None, floor=None):
     """Each configuration has its own denominator. Errors use the shared phase/frame keys."""
-    results = [evaluate(run, ref, scale) for run in runs]
+    results = [evaluate(run, ref, scale, floor) for run in runs]
 
     def key(row):
         return row["phase"], row["frame"], row["measure"]
@@ -399,7 +400,10 @@ def register(app, root, jobs, same_site, registry):
         scale = body.participant_height_px
         if scale and scale > run.settings["height"]:
             raise ValueError("Participant image height exceeds source image height")
-        rows, summary = comparison_report(runs, ref, scale)
+        floor = body.floor_y_px
+        if floor is not None and floor > run.settings["height"]:
+            raise ValueError("Floor line is below the bottom of the source image")
+        rows, summary = comparison_report(runs, ref, scale, floor)
         for row in rows:
             row["normalized_pixel_error"] = row["error"]/scale if scale and row["unit"]=="px" and row["error"] is not None else None
         for item in summary:
@@ -411,7 +415,7 @@ def register(app, root, jobs, same_site, registry):
             benchmarks.apply(rows, summary, benchmark, run.settings)
         observations, timing = [], []
         for candidate in runs:
-            phase_rows, event = assess(candidate, ref, scale, catalog)
+            phase_rows, event = assess(candidate, ref, scale, catalog, floor)
             observations.extend(phase_rows)
             timing.append(event | {"run_id": candidate.settings["run_id"]})
         with result_directory(directory / "evaluations") as (stage, dest):
@@ -420,7 +424,7 @@ def register(app, root, jobs, same_site, registry):
                 reference=meta,
                 settings=run.settings,
                 runs=[r.settings for r in runs],
-                assessment=dict(version=1, definitions=DEFINITIONS, participant_height_px=scale,
+                assessment=dict(version=2, definitions=DEFINITIONS, participant_height_px=scale, floor_y_px=floor,
                                 catalog=[e.record() for e in catalog], observations=observations,
                                 timing=timing, limitation=LIMITATION,
                                 release_rule="Unique three consecutive sampled frames: rising wrist above shoulder, elbow >=150 degrees, gain >=5 degrees then decrease."),

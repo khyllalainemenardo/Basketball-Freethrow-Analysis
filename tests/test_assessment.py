@@ -47,7 +47,8 @@ def fixture_run(angles=(120, 160, 155)):
 def test_geometry_and_same_frame_reference():
     run = fixture_run()
     joints = run.joints[0]
-    assert extra_measures(joints, "side", 100) == {WRIST: 90, HEIGHT: 0.5}
+    assert extra_measures(joints, "side", 100, 90) == {WRIST: 90, HEIGHT: 0.4}
+    assert extra_measures(joints, "side", 100)[HEIGHT] is None
     straight = joints | {"index": point(10, 30)}
     assert extra_measures(straight, "side", None) == {WRIST: 0, HEIGHT: None}
     assert extra_measures(joints, "front", 100)[WRIST] is None
@@ -62,6 +63,33 @@ def test_geometry_and_same_frame_reference():
     _, summary = comparison_report([run], ref, 100)
     wrist = next(r for r in summary if r["measure"] == WRIST)
     assert (wrist["eligible"], wrist["unavailable"], wrist["common_n"]) == (1, 1, 0)
+
+
+def test_elbow_height_is_measured_from_the_calibrated_floor_line():
+    """SRS NFR-R04: height above the image floor line as a share of standing height."""
+    elbow = {"elbow": point(10, 50)}
+    # Floor at y=250, standing height 200 px: the elbow is 200 px above the floor.
+    assert extra_measures(elbow, "front", 200, 250)[HEIGHT] == pytest.approx(1.0)
+    assert extra_measures({"elbow": point(10, 150)}, "front", 200, 250)[HEIGHT] == pytest.approx(0.5)
+    # A missing floor line, height or elbow is NA, never a guessed value.
+    for scale, floor, joints in [(200, None, elbow), (None, 250, elbow), (0, 250, elbow),
+                                 (200, float("nan"), elbow), (200, 250, {})]:
+        assert extra_measures(joints, "front", scale, floor)[HEIGHT] is None
+
+
+def test_floor_line_cancels_out_of_the_elbow_height_error():
+    run = fixture_run()
+    labelled = run.joints[0] | {"elbow": point(10, 40)}
+    ref = SimpleNamespace(frames=[LabelledFrame("fixture", "release", 0, labelled)])
+    errors = set()
+    for floor in (90, 100):
+        rows, _ = comparison_report([run], ref, 100, floor)
+        height = next(r for r in rows if r["measure"] == HEIGHT)
+        assert height["unit"] == "ratio"
+        errors.add(round(height["error"], 9))
+    assert errors == {-0.1}
+    rows, _ = comparison_report([run], ref, 100)
+    assert next(r for r in rows if r["measure"] == HEIGHT)["reference"] is None
 
 
 def test_release_error_and_ambiguous_or_missing_events():

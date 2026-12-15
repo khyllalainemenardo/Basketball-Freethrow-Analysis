@@ -490,6 +490,7 @@ action("evaluate", async () => {
   const result = await request("/evaluations", "POST", {
     reference: el("reviewed").value,
     participant_height_px: el("participant-height").value === "" ? null : Number(el("participant-height").value),
+    floor_y_px: el("floor-line").value === "" ? null : Number(el("floor-line").value),
     additional_runs: Array.from(el("others").selectedOptions, (o) => o.value),
     benchmark: el("benchmark").value || null,
   });

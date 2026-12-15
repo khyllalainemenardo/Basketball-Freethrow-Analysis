@@ -84,7 +84,7 @@ function render(data) {
       node("p", primary.estimated_frame == null ? "The model found no unique release candidate."
         : "Estimated release at frame " + primary.estimated_frame + ". Reviewed frame: " + (primary.reviewed_frame ?? "NA") + "."));
     for (const row of a.observations.filter(r => r.run_id === primary.run_id && r.measure === "normalized_elbow_height"))
-      p.append(node("p", row.phase.replaceAll("_", " ") + ": elbow height ratio " + (row.estimate?.toFixed(3) ?? "NA")));
+      p.append(node("p", row.phase.replaceAll("_", " ") + ": elbow height " + (row.estimate == null ? "NA" : Math.round(row.estimate * 100) + "% of standing height above the floor")));
     const viewer = node("a", "Review the shooting arm frame by frame");
     viewer.href = "/#run=" + encodeURIComponent(run);
     if(data.can_view_video)p.append(viewer);

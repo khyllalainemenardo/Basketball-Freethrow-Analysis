@@ -208,12 +208,16 @@ Annotators can mark the index on plain original frames. Existing six-joint CSVs
 remain readable. The separate Hands feasibility CLI uses the index knuckle
 (MCP) and its results have a different anatomical definition.
 
-For normalized elbow height, enter the participant's fixed image height in
-original-source pixels at evaluation. Use a predeclared calibration frame and
-record the scale measurement in the study protocol. The ratio is elbow y from
-the image top divided by this scale. A lower elbow in the picture increases
-the ratio. Cropping or camera motion affects it. Leave the field blank if no
-valid scale exists. All compared model runs use the same scale.
+For normalized elbow height (SRS NFR-R04), enter two calibration values at
+evaluation, both in original-source pixels: the participant's standing height in
+the image, and the image floor line (the y position of the floor under the
+shooter's feet, counted from the top of the frame). Measure both on a
+predeclared calibration frame and record them in the study protocol. The value
+is (floor line y − elbow y) ÷ standing height: the elbow's height above the
+floor as a share of standing height, so 1.0 is level with the top of the head.
+Leave either field blank if no valid calibration exists, and the measure is
+reported as NA. All compared model runs use the same calibration, so the floor
+line cancels out of the estimate-minus-reference error.
 
 The experimental release rule uses three consecutive sampled frames. The wrist
 must rise above the shoulder and the elbow must reach at least 150° after

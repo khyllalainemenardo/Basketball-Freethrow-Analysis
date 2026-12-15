@@ -51,6 +51,20 @@ figure { margin: 0; }
 .frame { position: relative; }
 .frame img { display: block; width: 100%; height: auto; }
 .frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* A portrait photo: keep it about one screen tall. */
+.portrait .frame { width: fit-content; max-width: 100%; }
+.portrait .frame img { width: auto; max-width: 100%; max-height: min(78vh, 720px); }
+/* Wide screens: the caption sits beside the photo instead of under it. */
+@media (min-width: 900px) {
+  .portrait { display: flex; gap: 24px; align-items: flex-end; }
+  .portrait .frame { flex: none; max-width: 62%; }
+  .portrait figcaption { padding-top: 0; }
+}
+/* Phones: a shorter photo, so the upload form stays close. */
+@media (max-width: 899px) {
+  .portrait .frame { margin-inline: auto; }
+  .portrait .frame img { max-height: 55vh; }
+}
 figcaption { display: grid; gap: 4px; padding-top: 6px; }
 figcaption .check input { accent-color: var(--gold); }
 .credit { font-size: 14px; color: #f0d9de; }

@@ -22,7 +22,7 @@ ADAPTERS: dict[str, type[PoseAdapter]] = {"mediapipe": MediaPipePose, "movenet":
 
 BONES = (
     ("shoulder", "elbow"), ("elbow", "wrist"), ("shoulder", "hip"),
-    ("hip", "knee"), ("knee", "ankle"),
+    ("hip", "knee"), ("knee", "ankle"), ("wrist", "index"),
 )  # fmt: skip
 
 
@@ -60,6 +60,9 @@ def analyze_clip(
     view: str = "unspecified",
     run_id: str | None = None,
     overlay: bool = True,
+    first_frame: int = 0,
+    last_frame: int | None = None,
+    trial_record: dict | None = None,
     on_frame: Callable[[int], None] = lambda frames: None,
 ) -> Summary:
     """Write keypoints.csv, measurements.csv, run.json and optionally overlay.mp4."""
@@ -101,6 +104,10 @@ def analyze_clip(
             measurement_rows.writerow(["source_frame", "time_ms", *METRICS])
 
             for source_frame, time_ms, image in read_frames(video, step):
+                if source_frame < first_frame:
+                    continue
+                if last_frame is not None and source_frame > last_frame:
+                    break
                 started = time.perf_counter()
                 pose = FramePose(source_frame, time_ms, adapter.infer(image, time_ms))
                 inference_seconds += time.perf_counter() - started
@@ -141,6 +148,7 @@ def analyze_clip(
     settings = {
         "schema_version": 2,
         "view": view,
+        "first_frame": first_frame, "last_frame": last_frame, "trial_record": trial_record,
         "definitions": "projected-v1",
         "inference_seconds": inference_seconds,
         "processing_seconds": time.perf_counter() - total_started,

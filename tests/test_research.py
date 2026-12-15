@@ -73,13 +73,17 @@ def test_multiple_conditions_common_pairs(client, clip, monkeypatch):
 
     monkeypatch.setitem(freethrow.run.ADAPTERS, "movenet", MissingWrist)
     monkeypatch.setattr("freethrow.web.server.find_spec", lambda name: True)
+    # Freeze the synthetic adapter version used by this controlled comparison.
+    version=client.post("/api/protocols",json=dict(study="study",description="Synthetic second model",
+        views=["side","front"],fps=["native"],thresholds={"mediapipe":0.5,"movenet":0.5},locked=True)).json()
+    client.post("/api/trials",json=dict(code="pair",participant="P",protocol=version["id"],outcome="unknown")).raise_for_status()
     ids = []
     for model, view in [
         ("mediapipe", "side"),
         ("movenet", "side"),
         ("movenet", "front"),
     ]:
-        job = send(client, clip, model=model, view=view, **GOOD).json()["id"]
+        job = send(client, clip, model=model, view=view, trial="pair", **GOOD).json()["id"]
         assert wait(client, job)["state"] == "done"
         ids.append(job)
     base = "/api/research/" + ids[0]
@@ -144,7 +148,12 @@ def test_movenet_letterbox_and_coco_side_mapping():
     ) == (150, 75, 0.125)
 
 
-def test_benchmark_import_evaluation_and_coach_report(client, clip):
+def test_benchmark_import_evaluation_and_coach_report(client, clip, monkeypatch):
+    import secrets
+    key = secrets.token_hex()
+    monkeypatch.setenv("FREETHROW_RANGE_IMPORT_KEY", key)
+    assert client.post("/api/benchmarks", files={"file": ("b.csv", "")}).status_code == 403
+    client.headers["X-Range-Import-Key"] = key
     job = send(client, clip, view="side", **GOOD).json()["id"]
     assert wait(client, job)["state"] == "done"
     base = "/api/research/" + job

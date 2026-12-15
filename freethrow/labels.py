@@ -11,7 +11,7 @@ from pathlib import Path
 
 import cv2
 
-from freethrow.pose import JOINTS, Keypoint
+from freethrow.pose import ANNOTATION_JOINTS, JOINTS, Keypoint
 from freethrow.provenance import file_checksum, write_json
 from freethrow.video import inspect, read_frames
 
@@ -87,7 +87,7 @@ def write_template(video: Path, annotator: str, folder: Path, hand: str | None =
         write_json(pending, metadata)
         pending.rename(manifest)
     with open(labels, "x", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, [*COLUMNS, *metadata, "hand"], restval="")
+        writer = csv.DictWriter(file, [*COLUMNS, "index_x", "index_y", *metadata, "hand"], restval="")
         writer.writeheader()
         for phase in PHASES:
             writer.writerow({"clip": video.name, "phase": phase, **metadata, "hand": hand})
@@ -167,9 +167,9 @@ def read_label_file(path: Path, size: tuple[int, int] | None = None) -> LabelFil
             raise ValueError(f"{path}: phase '{phase}' appears twice")
 
         joints = {}
-        for joint in JOINTS:
+        for joint in ANNOTATION_JOINTS:
             where = f"{path}, {phase}, {joint}"
-            x, y = (_number(row[f"{joint}_{axis}"], where) for axis in "xy")
+            x, y = (_number(row.get(f"{joint}_{axis}"), where) for axis in "xy")
             if (x is None) != (y is None):
                 raise ValueError(f"{where}: fill in both x and y, or neither")
             if x is None or y is None:

@@ -7,6 +7,9 @@ from dataclasses import dataclass
 JOINTS = ("shoulder", "elbow", "wrist", "hip", "knee", "ankle")
 
 
+ANNOTATION_JOINTS = (*JOINTS, "index")
+
+
 @dataclass(frozen=True)
 class Keypoint:
     """A joint in original-image pixels. y grows DOWNWARD, as in all images."""
@@ -40,7 +43,7 @@ class FramePose:
         becomes NA instead of a wrong number.
         """
         usable = {}
-        for joint in JOINTS:
+        for joint in ANNOTATION_JOINTS:
             point = self.keypoints.get(f"{hand}_{joint}")
             if point is not None and point.usable(min_confidence, size):
                 usable[joint] = point

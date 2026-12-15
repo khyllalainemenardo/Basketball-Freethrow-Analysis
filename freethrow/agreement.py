@@ -11,7 +11,7 @@ from pathlib import Path
 
 from freethrow.labels import PHASES, LabelFile, check_identity, read_label_file
 from freethrow.measurements import METRICS, measure
-from freethrow.pose import JOINTS
+from freethrow.pose import ANNOTATION_JOINTS
 from freethrow.provenance import result_directory, write_json
 
 
@@ -78,7 +78,7 @@ def _differences(first_labels: LabelFile, second_labels: LabelFile,
             # The player moved in between, so the joints are not the same positions.
             continue
 
-        for joint in JOINTS:
+        for joint in ANNOTATION_JOINTS:
             p, q = a.joints.get(joint), b.joints.get(joint)
             if p is None and q is None:
                 continue
@@ -141,7 +141,7 @@ def agree_files(
         if d.measure == "frame":
             gap = "NA" if d.size is None else f"{d.size:.0f}"
             lines.append(f"{d.phase:<24}{d.first:>8}{d.second:>8}{gap:>6}")
-    lines += ["", *_table("Joint gap (pixels)", JOINTS, differences)]
+    lines += ["", *_table("Joint gap (pixels)", ANNOTATION_JOINTS, differences)]
     lines += ["", *_table("Angle gap (degrees)", METRICS, differences), ""]
 
     to_settle = [d for d in differences if d.note]

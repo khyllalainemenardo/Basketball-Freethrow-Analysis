@@ -37,6 +37,10 @@ async function request(path = "", method = "GET", body) {
 async function benchRequest(path = "", method = "GET", body) {
   const opts = { method };
   if (body instanceof FormData) opts.body = body;
+  if (method === "POST") {
+    opts.headers = { "X-Range-Import-Key": el("range-key").value };
+    el("range-key").value = "";
+  }
   const res = await fetch(benchBase + path, opts);
   if (!res.ok) {
     const detail = (await res.json()).detail;
@@ -59,14 +63,27 @@ function action(id, fn) {
 }
 async function refresh() {
   data = await request();
-  const benches = await benchRequest();
+  const blind = data.role === "annotator";
+  const benches = blind ? [] : await benchRequest();
+  if (blind || data.role === "reviewer") {
+    for (const section of document.querySelectorAll("main section")) {
+      const title = section.querySelector("h2")?.textContent || "";
+      const allowed = blind ? ["Independent annotation"] : ["Reference versions","Annotator agreement"];
+      section.hidden = !allowed.includes(title);
+    }
+  }
+  // The server records annotators and reviewers under their own account.
+  if (blind || data.role === "reviewer") {
+    for (const id of ["rater", "code"]) { el(id).value = data.actor; el(id).readOnly = true; }
+  }
+
   const s = data.settings;
   el("context").textContent = [
     s.clip,
     s.hand + " hand",
     s.model,
-    s.analysed_fps + " FPS",
-  ].join(" · ");
+    s.analysed_fps ? s.analysed_fps + " FPS" : "",
+  ].filter(Boolean).join(" · ");
   options(
     "others",
     data.candidates.map((c) => [
@@ -101,6 +118,7 @@ async function refresh() {
     "saved",
     data.reports.map((id) => [id, id.slice(0, 12)]),
   );
+  options("review-agreement",[["","External reviewed source"],...data.agreements.map(id=>[id,id.slice(0,12)])]);
   options("benchmark", [
     ["", "No approved ranges"],
     ...benches.map((meta) => [
@@ -153,7 +171,7 @@ function displayFrame() {
   marks();
 }
 el("phase").onchange = () => {
-  el("frame").value = selected()?.frame ?? 0;
+  el("frame").value = selected()?.frame ?? Number(el("frame").min);
   displayFrame();
 };
 el("frame").onchange = () => {
@@ -199,6 +217,7 @@ async function store(file, kind, code) {
   const form = new FormData();
   form.append("file", file, "labels.csv");
   form.append("kind", kind);
+  if (kind === "reviewed") {form.append("decision", el("decision").value);form.append("agreement_id",el("review-agreement").value); }
   form.append("code", code);
   const r = await request("/references", "POST", form);
   await refresh();
@@ -285,7 +304,8 @@ action("agree", async () => {
       el("max-deg").value === "" ? null : Number(el("max-deg").value),
   });
   await refresh();
-  el("differences").replaceChildren();
+  el("differences").replaceChildren(node("p",r.scope));
+  table(el("differences"),Object.entries(r.statistics).map(([measure,stats])=>({measure,...stats})),["measure","n","icc_a1","bias","lower_loa","upper_loa"]);
   table(el("differences"), r.differences, [
     "phase",
     "measure",
@@ -309,6 +329,14 @@ function render(r) {
         r.limitation,
     ),
   );
+  if (r.assessment) {
+    const a = r.assessment;
+    p.append(node("h3", "Shooting assessment"), node("p", a.limitation),
+      node("p", "Each phase uses the reviewed frame unless marked estimated release. A range describes the cited study. NA means the required points, view or scale were unavailable."));
+    table(p, a.observations, ["model", "phase", "frame", "measure", "estimate", "unit", "context", "low", "high", "source", "limitations"]);
+    p.append(node("h3", "Experimental release timing"), node("p", a.release_rule));
+    table(p, a.timing, ["model", "estimated_frame", "reviewed_frame", "signed_frames", "absolute_ms", "analysed_intervals", "status"]);
+  }
   p.append(node("p", r.recommendation));
   p.append(
     node(
@@ -349,6 +377,7 @@ function render(r) {
     "measure",
     "unit",
     "measured",
+    "mean_normalized_pixel_error",
     "mae",
     "rmse",
     "bias",
@@ -442,7 +471,7 @@ function render(r) {
   };
   filter.onchange = draw;
   draw();
-  for (const name of ["pairs.csv", "summary.csv", "report.json"]) {
+  for (const name of ["pairs.csv", "summary.csv", "report.json", ...(r.assessment ? ["assessment.csv", "timing.csv"] : [])]) {
     const a = node("a", name);
     a.href = base + "/evaluations/" + r.id + "/" + name;
     p.append(a, " ");
@@ -460,6 +489,7 @@ function render(r) {
 action("evaluate", async () => {
   const result = await request("/evaluations", "POST", {
     reference: el("reviewed").value,
+    participant_height_px: el("participant-height").value === "" ? null : Number(el("participant-height").value),
     additional_runs: Array.from(el("others").selectedOptions, (o) => o.value),
     benchmark: el("benchmark").value || null,
   });
@@ -477,8 +507,16 @@ action("load", async () =>
   );
   options(
     "phase",
-    data.phases.map((p) => [p, p]),
+    data.phases.map((p) => [p, p.replaceAll("_", " ")]),
   );
-  el("frame").max = data.frame_count - 1;
+  el("frame").min = data.settings.first_frame ?? 0;
+  el("frame").max = data.settings.last_frame ?? data.frame_count - 1;
+  el("frame").value=el("frame").min;
   displayFrame();
 })().catch((e) => (el("notice").textContent = e.message));
+
+// Sign out from this page too, then return to the sign-in page.
+document.getElementById("logout").onclick = async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.assign("/workstation.html");
+};

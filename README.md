@@ -34,12 +34,12 @@ and its 2D angles are not true 3D joint angles.
 | Joint angles, CSV output and overlay video | Working |
 | Label template and comparison with one label file (MAE, RMSE, bias, coverage) | Working; not yet used on real labels |
 | Differences between two annotators' labels | Working; not yet used on real labels |
-| Reviewer decisions, locked references and ICC | Next |
+| Reviewer decisions and agreement | Authenticated version history, immutable reviewed CSV, descriptive ICC(A,1) and Bland–Altman limits |
 | MoveNet Lightning v4 | Optional, real inference and paired comparison verified |
 | YOLO-Pose, RTMPose, RF-DETR Keypoint | Candidate models |
-| Participant, consent and trial management | Planned |
+| Study, consent and trials | SQLite registry, locked protocol versions, consent withdrawal and original-frame segment selection |
 | Annotation web page | Plain-frame annotation, versioned import and agreement |
-| Website: add a clip, watch the joints, see the angles | Working, on one computer, no login |
+| Website: add a clip, watch the joints, see the angles | Loopback workstation with role-based access |
 | Accuracy reports | Per-run and common-pair statistics, CSV/JSON and browser print |
 
 There are no accuracy results yet.
@@ -61,24 +61,65 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
 ```
 git clone https://github.com/khyllalainemenardo/Basketball-Freethrow-Analysis.git
 cd Basketball-Freethrow-Analysis
-uv sync
-uv run pytest
+uv sync --locked --extra movenet
+uv run --locked --extra movenet pytest
 ```
 
-## Open the website
+## Start the study workstation
 
+From the repository root, initialize coded accounts once using the local terminal.
+Each command prompts privately for a password of at least 12 characters. Use
+separate annotator accounts and assign a coach only to the intended trial.
+
+```sh
+uv run freethrow create-user researcher01 researcher
+uv run freethrow create-user annotatorA annotator
+uv run freethrow create-user annotatorB annotator
+uv run freethrow create-user reviewer01 reviewer
+uv run freethrow create-user coach01 coach
+uv run --locked --extra movenet freethrow web
 ```
-uv run freethrow web
+
+Open **http://127.0.0.1:8000/workstation.html**. The first initialization creates
+`data/web.sqlite3` with foreign keys. Videos, annotations and immutable report
+files live under `data/web/`. Existing file-only runs remain accessible to the
+researcher. Study summaries use registered trials. The workstation's OS account
+controls direct access to CLI commands, the database and files.
+
+1. Create a study configuration with a protocol description, views, FPS options
+   and model cutoffs. Lock the version. Future changes require a new version.
+2. Register the coded participant, shooting hand, cohort and actual signed consent
+   date. Create a trial with its outcome, locked version and optional coach.
+3. Open the upload page. Select the trial, model, matching settings and source
+   frame interval. Preview the clip and confirm eligibility. Each trial/view
+   accepts one source identity. Additional models can reuse that recording.
+4. Each annotator signs in separately, opens a task and marks plain source frames.
+   The reviewer compares their versions, selects the agreement and records the
+   reason when importing a reviewed CSV. The researcher evaluates and exports.
+5. Open the study results table to inspect condition-specific counts and
+   participant-balanced error. Coaches sign in to read assigned individual reports.
+   The research JSON and raw video remain researcher-only except for original
+   frames and reference CSVs available in the appropriate annotation/review roles.
+
+Sign out at the workstation before switching users. The app uses a salted
+PBKDF2-SHA256 password verifier and an expiring, server-revocable session in
+an HttpOnly, SameSite=Strict cookie. The supported server binds to loopback HTTP.
+Use a private OS account and restrict access to local data and backups.
+
+### Offline backup and recovery
+
+Stop the server first. Use previously unused destination directories.
+
+```sh
+uv run freethrow backup data/web /private/path/to/new-backup
+uv run freethrow restore /private/path/to/new-backup /private/path/to/new-restore
+uv run --locked --extra movenet freethrow web --root /private/path/to/new-restore/web
 ```
 
-Then open http://127.0.0.1:8000. Add a clip, confirm the player's consent, and
-watch the detected joints on the video next to the five angles. You can download
-the numbers as CSV files or delete the clip and its results. If the browser cannot
-play the original codec, use the frame controls to review locally decoded images
-with the same skeleton and estimates.
-
-The website only works on the computer that runs it. Clips and results are saved in
-`data/web/`. Use `--port 8001` if port 8000 is busy.
+Backups contain restricted recordings and password verifiers. Restore checks the
+manifest, SQLite integrity and foreign keys. Sessions are cleared in the copy.
+Restoring an older backup can reintroduce records subsequently withdrawn. Reconcile
+consent and retention decisions before enabling access.
 
 The example photo is by Eji Pahaganas, The Technologian.
 
@@ -156,3 +197,58 @@ CSV and the JSON with checkpoints, settings and reference version. Use the print
 button for a printable report or the browser's Save as PDF option. Reviewer codes
 are declarations on this local computer. A single clip cannot establish a model
 recommendation or a population accuracy result.
+
+### Biomechanical assessment
+
+On a side-view clip, step through the shooting-arm overlay to inspect the elbow,
+wrist and index fingertip. Projected wrist bend is unsigned: a straight
+elbow–wrist–index chain is 0°. Bent fingers can change this estimate. MoveNet,
+older runs without a hand point, other views and hidden points display NA.
+Annotators can mark the index on plain original frames. Existing six-joint CSVs
+remain readable. The separate Hands feasibility CLI uses the index knuckle
+(MCP) and its results have a different anatomical definition.
+
+For normalized elbow height, enter the participant's fixed image height in
+original-source pixels at evaluation. Use a predeclared calibration frame and
+record the scale measurement in the study protocol. The ratio is elbow y from
+the image top divided by this scale. A lower elbow in the picture increases
+the ratio. Cropping or camera motion affects it. Leave the field blank if no
+valid scale exists. All compared model runs use the same scale.
+
+The experimental release rule uses three consecutive sampled frames. The wrist
+must rise above the shoulder and the elbow must reach at least 150° after
+extending by at least 5°, then decrease. Exactly one qualifying peak supplies
+the estimate. Zero or multiple peaks give NA. These are provisional software
+thresholds. Compare the candidate with an independently reviewed release frame
+in the timing export, including signed and absolute error at source FPS.
+
+A researcher can open **Coach report** from a saved evaluation or download
+the phase observations and event timing as CSV. The research JSON includes the
+scale, measurement definitions, range version, settings and reviewed labels'
+identity. Every new evaluation creates a separate snapshot.
+
+#### Optional literature ranges
+
+On the local workstation, the operator can provision the secret environment
+variable `FREETHROW_RANGE_IMPORT_KEY` before starting the server. Share it
+privately with designated range importers. Without a key, uploads of ranges are
+disabled. The rest of the local app uses its existing workstation access model.
+
+Use **Approved reference ranges** to upload an angular-range CSV. Its header is:
+
+```csv
+metric,phase,view,min_deg,max_deg,source,citation,approval_code,approved_at,notes,definition,unit,status
+```
+
+Use a cited table or passage and record its constraints in `notes`. Use the
+metric definition shown in the research JSON, original event, camera view,
+`deg`, and review status (`draft` or `approved`). For a single published value,
+use equal limits. The compact legacy CSV implies the selected metric's app
+definition, degrees and importer-declared approval. Check compatibility before
+importing it. Drafts and mismatched definitions, units, phases or views do not
+produce a literature comparison. A PE expert must establish applicability.
+The software ships without approved ranges. A relevant study for expert review
+is [Cabarkapa et al. (2023)](https://doi.org/10.3389/fspor.2023.1208915).
+
+The [research export data dictionary](docs/DATA_DICTIONARY.md) covers units,
+missing values, denominator definitions, participant weighting and report files.

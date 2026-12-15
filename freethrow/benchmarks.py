@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from freethrow.labels import PHASES
-from freethrow.measurements import METRICS
+from freethrow.assessment import DEFINITIONS, HEIGHT
 from freethrow.provenance import result_directory, write_json
 
 VIEWS = ("side", "oblique", "front")
@@ -56,6 +56,14 @@ class Range:
     approval_code: str
     approved_at: str
     notes: str
+
+    definition: str
+    unit: str
+    status: str
+
+    def matches(self, metric, phase, view, unit):
+        return (self.status == "approved" and self.definition == DEFINITIONS[self.metric]
+                and (self.metric, self.phase, self.view, self.unit) == (metric, phase, view, unit))
 
     def record(self) -> dict:
         return asdict(self)
@@ -120,8 +128,13 @@ def _parse(content: bytes) -> Benchmark:
         metric = _text(row.get("metric"))
         phase = _text(row.get("phase"))
         view = _text(row.get("view"))
-        if metric not in METRICS:
+        if metric not in DEFINITIONS:
             raise ValueError(f"{where}: unknown metric '{metric}'")
+        if metric == HEIGHT:
+            raise ValueError(f"{where}: degree ranges require an angular measure")
+        status = _text(row.get("status")) or "approved"
+        if status not in {"draft", "approved"}:
+            raise ValueError(f"{where}: expected draft or approved status")
         if phase not in PHASES:
             raise ValueError(f"{where}: unknown phase '{phase}'")
         if view not in VIEWS:
@@ -151,6 +164,9 @@ def _parse(content: bytes) -> Benchmark:
                 approval_code=approval,
                 approved_at=_text(row.get("approved_at")),
                 notes=_text(row.get("notes")),
+                definition=_text(row.get("definition")) or DEFINITIONS[metric],
+                unit=_text(row.get("unit")) or "deg",
+                status=status,
             )
         )
 
@@ -222,9 +238,7 @@ def apply(rows: list[dict], summary: list[dict], benchmark: Benchmark, settings:
         matches = [
             item
             for item in benchmark.ranges
-            if item.metric == row.get("measure")
-            and item.phase == row.get("phase")
-            and item.view == view
+            if item.matches(row.get("measure"), row.get("phase"), view, row.get("unit"))
         ]
         if not matches:
             continue

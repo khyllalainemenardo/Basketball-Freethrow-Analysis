@@ -15,6 +15,7 @@
         <span class="brand-name">Free-Throw Analysis</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
+        <a href="/workstation.html">Study workstation</a>
         <a href="#clips">Clips</a>
         <a href="#angles">Angles</a>
         <a href="#filming">Filming guide</a>
@@ -25,20 +26,20 @@
   <main id="home">
     <section class="hero band">
       <div class="intro">
-        <p class="eyebrow">Local pose analysis</p>
+        <p class="eyebrow">Pose analysis</p>
         <h1>See what a pose model sees in a free throw</h1>
         <p class="lead">Add a phone video. The model marks the shooter's joints in every frame and works out five body angles.</p>
       </div>
 
-      <figure id="photo" class="hero-figure">
+      <figure id="photo" class="hero-figure portrait">
         <div class="frame">
-          <img src="hero.jpg" width="1600" height="900" alt="A player in a teal number 12 jersey shoots over a defender on an outdoor court, seen from behind the shooter.">
-          <svg id="photo-pose" viewBox="0 0 1600 900" aria-hidden="true"></svg>
+          <img src="freethrow.jpg" width="735" height="1293" alt="A CIT University player in a maroon jersey, face blurred, sets up a free throw with the ball raised above his head on a covered court.">
+          <svg id="photo-pose" viewBox="0 0 735 1293" aria-hidden="true"></svg>
         </div>
         <figcaption>
           <label class="check"><input type="checkbox" id="show-pose" checked> Show the joints MediaPipe found</label>
-          <p>The legs fit well, but both arms are wrong, even though the model was 97% sure of the right wrist. Checking mistakes like these is the point of our study.</p>
-          <p class="credit">Photo: Eji Pahaganas, The Technologian. An example only, not study data.</p>
+          <p>A clear, front-on set position is the easy case: MediaPipe placed all twelve joints with 78–100% confidence. Our study measures how far the joints drift on harder clips.</p>
+          <p class="credit">Photo: CIT University Athletics, face blurred. An example only, not study data.</p>
         </figcaption>
       </figure>
 
@@ -46,13 +47,17 @@
         <div class="form-head">
           <p class="eyebrow">New analysis</p>
           <h2>Analyse a clip</h2>
-          <p class="small">Runs locally on this computer.</p>
+          <p class="small">The video is kept in the study's restricted storage and is not shared with other services.</p>
         </div>
         <label class="file" for="file">
           <strong id="file-name">Choose a video</strong>
           <span id="file-info">MP4 or MOV, up to 500 MB</span>
           <input type="file" id="file" name="file" accept=".mp4,.mov,video/mp4,video/quicktime" required>
         </label>
+        <video id="upload-preview" controls muted preload="metadata" hidden style="width:100%;max-height:260px"></video>
+        <label class="field">Registered trial<select id="trial-code" name="trial" required></select></label>
+        <small id="trial-rules" class="field-hint" hidden></small>
+        <small id="trial-hint" class="field-hint" hidden>No trials yet. On the <a href="/workstation.html">study workstation</a>, lock a study configuration, register a participant with their consent date, then register a trial.</small>
         <div class="form-grid">
           <fieldset class="field-group">
             <legend>Shooting hand</legend>
@@ -86,6 +91,14 @@
           </details>
           <small id="model-hint" class="field-hint"></small>
         </fieldset>
+        <details class="clip-settings cutoffs">
+          <summary>Frame range (optional)</summary>
+          <div class="cutoff-grid">
+            <label class="field">First original frame<input type="number" min="0" value="0" name="first_frame" required></label>
+            <label class="field">Last original frame<input type="number" min="0" name="last_frame"></label>
+          </div>
+        </details>
+        <label class="check consent"><input type="checkbox" name="quality" value="true" required> I checked the orientation, visibility and single attempt.</label>
         <label class="check consent"><input type="checkbox" name="consent" value="true" required> The player agreed to be recorded and analysed for this study.</label>
         <button class="primary" id="submit">Analyse clip</button>
         <p class="error" id="add-error" role="alert" hidden></p>
@@ -95,8 +108,8 @@
     <section class="band section" id="clips">
       <div class="section-head row">
         <div>
-          <p class="eyebrow eyebrow-dark">Local library</p>
-          <h2>Clips on this computer</h2>
+          <p class="eyebrow eyebrow-dark">Study library</p>
+          <h2>Analysed clips</h2>
           <p class="section-lead">Open a clip to review the skeleton and angle traces, or continue to reference annotation.</p>
         </div>
         <p class="small" id="runs-count"></p>
@@ -178,6 +191,7 @@
               <div class="transport-top">
                 <label class="transport-label" for="seek">Frame position</label>
                 <output id="position" class="frame-readout"></output>
+                <output id="wrist-bend" class="frame-readout"></output>
               </div>
               <input type="range" id="seek" min="0" value="0" aria-label="Frame">
               <div class="steps">
@@ -222,6 +236,7 @@
     </div>
 
     <div class="danger-zone">
+      <button id="retry" class="button secondary" hidden>Retry as a new run</button>
       <button id="delete" class="danger-btn" hidden>Delete this clip and its results</button>
     </div>
   </main>
@@ -235,6 +250,7 @@
       <p class="footer-team">Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
     </div>
   </footer>
+  <script src="court.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

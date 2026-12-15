@@ -1,5 +1,6 @@
 """The website, with a fake pose model so no download is needed."""
 
+import json
 import threading
 import time
 
@@ -32,7 +33,16 @@ class FakePose:
 def client(tmp_path, monkeypatch):
     monkeypatch.setitem(freethrow.run.ADAPTERS, "mediapipe", FakePose)
     FakePose.gate.set()
+    import secrets
+    from freethrow.registry import Registry
+    password=secrets.token_urlsafe()
+    Registry(tmp_path/"web").add_user("testResearcher","researcher",password)
     with TestClient(create_app(tmp_path / "web"), base_url="http://127.0.0.1") as client:
+        assert client.post("/api/login", json={"code":"testResearcher","password":password}).status_code==200
+        protocol=client.post("/api/protocols",json=dict(study="study",description="Synthetic",
+            views=["side","unspecified","front"],fps=["native","30"],thresholds={"mediapipe":0.5,"movenet":0.5},locked=True)).json()
+        assert client.post("/api/participants",json=dict(code="P",hand="right",cohort="pilot",consent_date="2025-01-01")).status_code==201
+        assert client.post("/api/trials",json=dict(code="T",participant="P",protocol=protocol["id"],outcome="unknown")).status_code==201
         yield client
 
 
@@ -47,7 +57,7 @@ def clip(tmp_path):
 
 
 def send(client, content, name="my shot.mp4", headers=None, **data):
-    return client.post("/api/runs", files={"file": (name, content)}, data=data, headers=headers)
+    return client.post("/api/runs", files={"file": (name, content)}, data={"trial":"T","quality":"true",**data}, headers=headers)
 
 
 def wait(client, job_id):
@@ -66,7 +76,7 @@ def test_upload_to_result_to_delete(client, clip):
     assert wait(client, job_id)["state"] == "done"
 
     result = client.get(f"/api/runs/{job_id}/result").json()
-    assert result["settings"]["clip"] == "my shot.mp4"
+    assert result["settings"]["clip"] == "T_unspecified.mp4"
     assert [frame["frame"] for frame in result["frames"]] == [0, 1, 2, 3, 4, 5]
     assert result["frames"][0]["joints"]["shoulder"] == [50, 0]
     assert client.get(f"/api/runs/{job_id}/clip").content == clip
@@ -110,6 +120,50 @@ def test_failure_gives_the_reason(client, clip, monkeypatch):
     status = wait(client, send(client, clip, **GOOD).json()["id"])
     assert (status["state"], status["error"]) == ("failed", "model broke")
     assert client.get(f"/api/runs/{status['id']}/result").status_code == 409
+
+
+def test_retry_is_a_new_run_and_keeps_the_failed_one(client, clip, monkeypatch, tmp_path):
+    original = FakePose.infer
+    monkeypatch.setattr(FakePose, "infer", lambda self, image, time_ms: (_ for _ in ()).throw(RuntimeError("model broke")))
+    failed = wait(client, send(client, clip, **GOOD).json()["id"])
+    assert client.post(f"/api/runs/{failed['id']}/retry", headers={"origin": "http://evil.example"}).status_code == 403
+    monkeypatch.setattr(FakePose, "infer", original)
+    response = client.post(f"/api/runs/{failed['id']}/retry")
+    assert response.status_code == 202
+    retried = wait(client, response.json()["id"])
+    assert retried["id"] != failed["id"] and retried["retry_of"] == failed["id"]
+    assert retried["state"] == "done"
+    # The failed run and its reason stay on record (NFR-R01).
+    again = client.get(f"/api/runs/{failed['id']}").json()
+    assert (again["state"], again["error"]) == ("failed", "model broke")
+    assert client.post(f"/api/runs/{retried['id']}/retry").status_code == 409
+    from freethrow.registry import Registry
+    with Registry(tmp_path / "web").connection() as db:
+        row = db.execute("SELECT video, retry_of FROM runs WHERE id=?", (retried["id"],)).fetchone()
+        first = db.execute("SELECT video FROM runs WHERE id=?", (failed["id"],)).fetchone()
+    assert row["retry_of"] == failed["id"] and row["video"] == first["video"]
+
+
+def test_waiting_clip_is_analysed_after_a_restart(client, clip, tmp_path):
+    job_id = wait(client, send(client, clip, **GOOD).json()["id"])["id"]
+    folder = tmp_path / "web" / job_id
+    # As if the website stopped before the job started: only the clip and job.json exist.
+    for path in folder.iterdir():
+        if path.name != "job.json" and not path.name.startswith("clip."):
+            path.unlink()
+    job = json.loads((folder / "job.json").read_text(encoding="utf-8"))
+    job.pop("started")
+    (folder / "job.json").write_text(json.dumps(job), encoding="utf-8")
+    restarted = jobs.Jobs(tmp_path / "web")
+    try:
+        assert restarted.resume() == [job_id]
+        for _ in range(200):
+            if restarted.status(job_id)["state"] == "done":
+                break
+            time.sleep(0.02)
+        assert restarted.status(job_id)["state"] == "done"
+    finally:
+        restarted.close()
 
 
 def test_running_clip_cannot_be_deleted(client, clip):

@@ -29,8 +29,9 @@ function table(rows) {
     "Phase",
     "Measure",
     "Estimate",
-    "Approved range",
-    "Comparison",
+    "Difference from reviewed angle",
+    "Published range",
+    "Literature comparison",
   ])
     head.append(node("th", label));
   const body = t.createTBody();
@@ -38,8 +39,9 @@ function table(rows) {
     const tr = body.insertRow();
     for (const value of [
       row.phase,
-      row.measure,
+      row.measure.replaceAll("_", " "),
       estimate(row),
+      row.error == null ? "NA" : round(row.error) + "°",
       approved(row),
       comparison(row),
     ])
@@ -72,7 +74,21 @@ function render(data) {
     );
   }
   p.append(node("h2", "Measurements by phase"));
-  p.append(table(data.measurements ?? []));
+  const container = node("div");
+  container.className="coach-table";
+  container.append(table(data.measurements ?? []));
+  p.append(container);
+  if (data.assessment) {
+    const a = data.assessment, primary = a.timing[0];
+    p.append(node("h2", "Release and elbow height"), node("p", a.limitation),
+      node("p", primary.estimated_frame == null ? "The model found no unique release candidate."
+        : "Estimated release at frame " + primary.estimated_frame + ". Reviewed frame: " + (primary.reviewed_frame ?? "NA") + "."));
+    for (const row of a.observations.filter(r => r.run_id === primary.run_id && r.measure === "normalized_elbow_height"))
+      p.append(node("p", row.phase.replaceAll("_", " ") + ": elbow height ratio " + (row.estimate?.toFixed(3) ?? "NA")));
+    const viewer = node("a", "Review the shooting arm frame by frame");
+    viewer.href = "/#run=" + encodeURIComponent(run);
+    if(data.can_view_video)p.append(viewer);
+  }
   p.append(node("h2", "Limitations"));
   const list = node("ul");
   for (const item of data.limitations ?? []) list.append(node("li", item));
@@ -81,9 +97,33 @@ function render(data) {
   print.onclick = () => window.print();
   p.append(print);
 }
+async function listReports() {
+  const response = await fetch("/api/tasks");
+  if (response.status === 401) {
+    location.replace("/workstation.html");
+    return;
+  }
+  if (!response.ok) throw Error("Your reports could not be loaded.");
+  const tasks = await response.json();
+  el("report-list").hidden = false;
+  el("reports").replaceChildren(
+    ...tasks.map((task) => {
+      const item = node("li"), link = node("a", task.label);
+      link.href = task.url;
+      item.append(link);
+      return item;
+    }),
+  );
+  if (!tasks.length) el("reports").replaceChildren(node("li", "No reports have been shared with you yet."));
+}
+
+// Sign out from this page too, then return to the sign-in page.
+document.getElementById("logout").onclick = async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.assign("/workstation.html");
+};
 (async () => {
-  if (!run || !evaluation)
-    throw Error("Open this page from a saved evaluation report.");
+  if (!run || !evaluation) return listReports();
   const response = await fetch(
     "/api/research/" +
       encodeURIComponent(run) +

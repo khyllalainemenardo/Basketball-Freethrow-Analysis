@@ -1,31 +1,5 @@
 "use strict";
 
-const $ = (id) => document.getElementById(id);
-
-const ANGLES = {
-  knee_flexion: ["Knee bend", "0° is a straight leg.", ["hip", "knee", "ankle"]],
-  hip_flexion: ["Hip bend", "0° is standing upright.", ["shoulder", "hip", "knee"]],
-  elbow_angle: ["Elbow angle", "180° is a straight arm.", ["shoulder", "elbow", "wrist"]],
-  shoulder_angle: ["Shoulder angle", "0° is the arm hanging down.", ["hip", "shoulder", "elbow"]],
-  forearm_from_vertical: ["Forearm tilt", "0° is pointing straight up.", ["elbow", "wrist"]],
-};
-const BONES = [["shoulder", "elbow"], ["elbow", "wrist"], ["shoulder", "hip"], ["hip", "knee"], ["knee", "ankle"]];
-
-// Text is always set with textContent, so a file name can never act as HTML.
-function make(tag, text, className) {
-  const element = document.createElement(tag);
-  if (text != null) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
-
-function svg(parent, tag, attributes) {
-  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-  parent.append(element);
-  return element;
-}
-
 async function api(path, options) {
   let response;
   try {
@@ -47,128 +21,6 @@ function show(id, message) {
 }
 
 /* ---------- Home page ---------- */
-
-// Joints MediaPipe returned for the sample photo, as fractions of its width and height.
-const PHOTO = {
-  right: { shoulder: [.4394, .4971], elbow: [.4501, .4616], wrist: [.449, .4286], hip: [.4358, .6139], knee: [.4305, .6992], ankle: [.4403, .7745] },
-  left: { shoulder: [.4029, .5119], elbow: [.3955, .568], wrist: [.3984, .6093], hip: [.4129, .614], knee: [.4106, .697], ankle: [.3991, .7744] },
-};
-
-function drawPhotoPose() {
-  const picture = $("photo-pose");
-  const lines = [];
-  for (const side of Object.values(PHOTO)) for (const [a, b] of BONES) lines.push([side[a], side[b]]);
-  for (const joint of ["shoulder", "hip"]) lines.push([PHOTO.left[joint], PHOTO.right[joint]]);
-  for (const [colour, width] of [["#1d1a1b", 11], ["#ffd23f", 6]]) {
-    for (const [a, b] of lines) {
-      svg(picture, "line", { x1: a[0] * 1600, y1: a[1] * 900, x2: b[0] * 1600, y2: b[1] * 900, stroke: colour, "stroke-width": width, "stroke-linecap": "round" });
-    }
-  }
-  for (const side of Object.values(PHOTO)) for (const [x, y] of Object.values(side)) {
-    svg(picture, "circle", { cx: x * 1600, cy: y * 900, r: 8, fill: "#fff", stroke: "#1d1a1b", "stroke-width": 3 });
-  }
-}
-
-function drawAngleList() {
-  const body = { wrist: [70, 16], elbow: [84, 52], shoulder: [52, 62], hip: [44, 112], knee: [66, 146], ankle: [50, 184] };
-  const list = $("angle-list");
-  const dots = $("angles-dots");
-  const entries = Object.values(ANGLES);
-  entries.forEach(([name, meaning, joints]) => {
-    const item = make("li", null, "angle-card");
-    const picture = svg(item, "svg", { viewBox: "20 0 90 195", "aria-hidden": "true", focusable: "false" });
-    svg(picture, "circle", { cx: 58, cy: 36, r: 12, fill: "#cfc6c8" });
-    svg(picture, "path", { d: "M50 184h16", stroke: "#cfc6c8", "stroke-width": 8, "stroke-linecap": "round" });
-    const used = ([a, b]) => joints.includes(a) && joints.includes(b);
-    for (const bone of [...BONES].sort((a, b) => used(a) - used(b))) {
-      const [[x1, y1], [x2, y2]] = bone.map((joint) => body[joint]);
-      svg(picture, "line", { x1, y1, x2, y2, stroke: used(bone) ? "#a12a45" : "#cfc6c8", "stroke-width": 8, "stroke-linecap": "round" });
-    }
-    if (joints.length === 2) {
-      svg(picture, "line", { x1: 84, y1: 52, x2: 84, y2: 4, stroke: "#1d1a1b", "stroke-width": 1.5, "stroke-dasharray": "4 3" });
-    }
-    const [cx, cy] = body[joints.length === 2 ? "elbow" : joints[1]];
-    svg(picture, "circle", { cx, cy, r: 6, fill: "#ffd23f", stroke: "#1d1a1b", "stroke-width": 2 });
-    item.append(make("h3", name), make("p", meaning));
-    list.append(item);
-  });
-
-  const track = $("angles-carousel");
-  if (!track) return;
-
-  const cards = () => [...list.children];
-  const gap = () => parseFloat(getComputedStyle(list).columnGap || getComputedStyle(list).gap || "20") || 20;
-  const step = () => {
-    const card = cards()[0];
-    return card ? card.getBoundingClientRect().width + gap() : track.clientWidth;
-  };
-  const maxIndex = () => {
-    const cardW = step() - gap();
-    const visible = cardW > 0 ? Math.max(1, Math.round((track.clientWidth + gap()) / (cardW + gap()))) : 1;
-    return Math.max(0, cards().length - visible);
-  };
-  const activeIndex = () => {
-    const s = step();
-    return s > 0 ? Math.max(0, Math.min(maxIndex(), Math.round(track.scrollLeft / s))) : 0;
-  };
-  function buildDots() {
-    dots.replaceChildren();
-    const count = maxIndex() + 1;
-    for (let i = 0; i < count; i++) {
-      const dot = make("button", null, "carousel-dot");
-      dot.type = "button";
-      dot.setAttribute("aria-label", `Go to position ${i + 1}`);
-      dot.addEventListener("click", () => { stop(); scrollToAngle(i); start(); });
-      dots.append(dot);
-    }
-  }
-  const update = () => {
-    const index = activeIndex();
-    [...dots.children].forEach((dot, i) => {
-      const on = i === index;
-      dot.classList.toggle("active", on);
-      dot.setAttribute("aria-current", on ? "true" : "false");
-    });
-  };
-  function scrollToAngle(index) {
-    const s = step();
-    const last = maxIndex();
-    const target = last < 0 ? 0 : ((index % (last + 1)) + (last + 1)) % (last + 1);
-    track.scrollTo({ left: target * s, behavior: "smooth" });
-  }
-
-  let autoTimer = 0;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const stop = () => { clearInterval(autoTimer); autoTimer = 0; };
-  const start = () => {
-    stop();
-    if (reduced.matches || maxIndex() <= 0) return;
-    autoTimer = setInterval(() => {
-      const next = activeIndex() + 1;
-      scrollToAngle(next > maxIndex() ? 0 : next);
-    }, 3500);
-  };
-
-  track.addEventListener("scroll", () => window.requestAnimationFrame(update), { passive: true });
-  window.addEventListener("resize", () => { buildDots(); update(); start(); });
-  track.addEventListener("mouseenter", stop);
-  track.addEventListener("mouseleave", start);
-  track.addEventListener("focusin", stop);
-  track.addEventListener("focusout", start);
-  track.addEventListener("touchstart", stop, { passive: true });
-  track.addEventListener("touchend", start, { passive: true });
-  track.tabIndex = 0;
-  track.setAttribute("role", "region");
-  track.setAttribute("aria-label", "Angle cards");
-  track.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowRight") { event.preventDefault(); stop(); scrollToAngle(activeIndex() + 1); }
-    if (event.key === "ArrowLeft") { event.preventDefault(); stop(); scrollToAngle(activeIndex() - 1); }
-  });
-  reduced.addEventListener?.("change", start);
-  buildDots();
-  update();
-  start();
-}
 
 const STATES = { waiting: "Waiting", done: "Ready", failed: "Failed" };
 const stateText = (run) => STATES[run.state] ?? `Analysing, ${Math.round(run.progress * 100)}%`;
@@ -208,9 +60,14 @@ async function drawRuns() {
   if (runs.some((run) => run.state === "running" || run.state === "waiting")) timer = setTimeout(drawRuns, 2000);
 }
 
+let previewUrl;
 function showFile() {
   const file = $("file").files[0];
   $("file-name").textContent = file ? file.name : "Choose a video";
+  const player=$("upload-preview");
+  if(previewUrl)URL.revokeObjectURL(previewUrl);
+  player.hidden=!file;
+  if(file){previewUrl=URL.createObjectURL(file);player.src=previewUrl;}else{player.removeAttribute("src");player.load();}
   $("file-info").textContent = file ? `${(file.size / 1024 ** 2).toFixed(1)} MB` : "MP4 or MOV, up to 500 MB";
 }
 
@@ -218,10 +75,6 @@ $("file").addEventListener("change", showFile);
 for (const [event, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) {
   $("file").addEventListener(event, () => $("file").parentElement.classList.toggle("over", over));
 }
-$("show-pose").addEventListener("change", (event) => { $("photo-pose").style.display = event.target.checked ? "" : "none"; });
-// The page still works if the photo is not there.
-$("photo").querySelector("img").addEventListener("error", () => { $("photo").hidden = true; });
-
 fetch("/api/models").then(r=>r.json()).then(m=>{ $("movenet").disabled=!m.movenet; if(!m.movenet)$("model-hint").textContent="Enable MoveNet with uv sync --extra movenet"; }).catch(()=>{});
 
 $("add").addEventListener("submit", async (event) => {
@@ -231,6 +84,7 @@ $("add").addEventListener("submit", async (event) => {
   $("submit").textContent = "Adding the clip…";
   try {
     const form = new FormData(event.target);
+    if(!form.get("last_frame"))form.delete("last_frame");
     const models = form.getAll("models");
     if (!models.length) throw Error("Select at least one model.");
     const runs = [];
@@ -274,7 +128,9 @@ async function openRun(id) {
     $("r-state").textContent = run.state === "waiting" ? "Waiting for another clip to finish" : stateText(run);
     $("r-progress").value = run.progress;
     $("delete").hidden = busy;
+    $("retry").hidden = run.state !== "failed";
     show("r-error", run.state === "failed" ? `This clip could not be analysed. ${run.error}` : "");
+    if (run.retry_of) $("r-about").textContent += ` · retry of ${run.retry_of}`;
     if (busy) timer = setTimeout(openRun, 1000, id);
     if (run.state === "done") {
       const result = await api(`/${id}/result`);
@@ -297,12 +153,13 @@ function showResult(id, result) {
   canvas.height = result.settings.height;
   $("r-done").hidden = false;
   $("video-error").hidden = true;
-  frameMode = false;
-  video.hidden = false;
+  frameMode = (s.first_frame ?? 0) > 0 || s.last_frame != null;
+  video.hidden = frameMode;
   preview.hidden = true;
   canvas.hidden = false;
-  $("play").disabled = false;
-  video.src = `/api/runs/${id}/clip`;
+  $("play").disabled = frameMode;
+  if (frameMode) {video.pause();video.removeAttribute("src");video.load();}
+  else video.src = `/api/runs/${id}/clip`;
   $("get-angles").href = `/api/runs/${id}/measurements.csv`;
   $("get-joints").href = `/api/runs/${id}/keypoints.csv`;
   $("numbers").open = false;
@@ -326,6 +183,7 @@ const degrees = (value) => (value == null ? "No value" : `${Math.round(value)}°
 function showFrame(index) {
   current = index;
   const frame = frames[index];
+  $("wrist-bend").textContent = "Projected wrist bend: " + (frame.wrist_bend == null ? "NA" : frame.wrist_bend.toFixed(1) + "°");
   $("position").textContent = `Frame ${frame.frame}, ${(frame.time_ms / 1000).toFixed(2)} s`;
   $("seek").value = index;
   $("prev").disabled = index === 0;
@@ -347,7 +205,7 @@ function showFrame(index) {
     for (const [colour, width] of [["#1d1a1b", 2.2 * size], ["#ffd23f", 1.2 * size]]) {
       pen.strokeStyle = colour;
       pen.lineWidth = width;
-      for (const [a, b] of BONES) {
+      for (const [a, b] of [...BONES, ["wrist", "index"]]) {
         if (!frame.joints[a] || !frame.joints[b]) continue;
         pen.beginPath();
         pen.moveTo(...frame.joints[a]);
@@ -496,12 +354,22 @@ function closeVideo() {
 }
 
 $("delete").addEventListener("click", async () => {
-  if (!confirm("Delete this video and its results from this computer? This cannot be undone.")) return;
+  if (!confirm("Delete this video and its results from the study storage? This cannot be undone.")) return;
   const id = opened;
   closeVideo();
   try {
     await api(`/${id}`, { method: "DELETE" });
     location.hash = "clips";
+  } catch (error) {
+    show("r-error", error.message);
+  }
+});
+
+// NFR-R01: the failed run stays on record; the retry gets its own run ID.
+$("retry").addEventListener("click", async () => {
+  try {
+    const run = await api(`/${opened}/retry`, { method: "POST" });
+    location.hash = `run=${run.id}`;
   } catch (error) {
     show("r-error", error.message);
   }
@@ -525,14 +393,50 @@ function route() {
   }
   frames = [];
   charts = [];
-  for (const part of ["r-done", "r-wait", "r-error", "delete"]) $(part).hidden = true;
+  for (const part of ["r-done", "r-wait", "r-error", "delete", "retry"]) $(part).hidden = true;
   $("r-name").textContent = "";
   $("r-about").textContent = "";
   scrollTo(0, 0);
   openRun(id);
 }
 
-drawPhotoPose();
-drawAngleList();
-addEventListener("hashchange", route);
-route();
+fetch("/api/session").then(async r=>{
+  if (!r.ok || (await r.json()).user?.role!=="researcher"){location.replace("/workstation.html");return;}
+  addEventListener("hashchange", route);
+  route();
+  const res=await fetch("/api/registry");
+  if(!res.ok)return;
+  const db=await res.json();
+  const active=db.trials.filter(t=>db.consents.filter(c=>c.participant===t.participant).at(-1)?.status==="active");
+  $("trial-code").replaceChildren(...active.map(t=>new Option(t.code+" · "+t.participant,t.code)));
+  if(!active.length){
+    // A disabled placeholder keeps the form from submitting and says why.
+    $("trial-code").replaceChildren(new Option("No registered trials yet","",true,true));
+    $("trial-code").options[0].disabled=true;
+    $("trial-hint").hidden=false;
+    return;
+  }
+  // Fill the form from the trial's participant and locked protocol, so it
+  // cannot offer a view, sampling or cutoff the server will refuse.
+  const viewNames = { side: "Side", oblique: "45° oblique", front: "Front" };
+  function applyTrial() {
+    const trial = active.find((t) => t.code === $("trial-code").value);
+    if (!trial) return;
+    const person = db.participants.find((p) => p.code === trial.participant);
+    const protocol = db.protocols.find((p) => p.id === trial.protocol);
+    if (person) document.querySelector(`input[name="hand"][value="${person.hand}"]`).checked = true;
+    if (!protocol) return;
+    const rules = typeof protocol.rules === "string" ? JSON.parse(protocol.rules) : protocol.rules;
+    const view = document.querySelector('select[name="view"]');
+    view.replaceChildren(...rules.views.map((v) => new Option(viewNames[v] ?? v, v)));
+    for (const option of $("fps").options) option.disabled = !rules.fps.includes(option.value || "native");
+    if ($("fps").selectedOptions[0]?.disabled) $("fps").value = [...$("fps").options].find((o) => !o.disabled)?.value ?? "";
+    for (const model of ["mediapipe", "movenet"]) {
+      if (rules.thresholds?.[model] != null) $("cut-" + model).value = rules.thresholds[model];
+    }
+    $("trial-rules").textContent = `Locked protocol ${protocol.study} v${protocol.version}: ${person?.hand ?? "?"}-handed participant; views and settings below follow it.`;
+    $("trial-rules").hidden = false;
+  }
+  $("trial-code").addEventListener("change", applyTrial);
+  applyTrial();
+});

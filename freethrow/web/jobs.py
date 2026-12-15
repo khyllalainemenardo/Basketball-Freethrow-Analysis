@@ -2,12 +2,18 @@
 
 Each clip gets a folder: clip.mp4 or clip.mov, job.json, and the files that
 analyze_clip writes. run.json only exists when the analysis finished.
+
+job.json is the durable queue (NFR-R01, SDD 2.1): a job that was still waiting
+when the website stopped is queued again at the next start; one that had
+started is reported as interrupted. Retrying a failed job creates a new job
+with its own ID and retry_of set, so the original record is kept.
 """
 
 import json
 import logging
 import secrets
 import shutil
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +26,21 @@ MAX_BYTES = 500 * 1024 * 1024
 TYPES = {".mp4", ".mov"}
 
 log = logging.getLogger(__name__)
+
+
+def _retry(action, attempts=50, delay=0.01):
+    """Run a job.json read or replace, retrying while Windows reports the file busy.
+
+    On Windows, replacing a file fails while another thread has it open, and
+    opening it fails while it is being replaced. Both clear within moments.
+    """
+    for attempt in range(attempts):
+        try:
+            return action()
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
 
 
 class Stopped(Exception):
@@ -77,11 +98,76 @@ class Jobs:
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
-        self._progress[job_id] = None
-        self._worker.submit(self._analyse, job_id, clip, job, max(1, info.frame_count // step))
+        self._queue(job_id, clip, job)
         return job_id
 
-    def _analyse(self, job_id: str, clip: Path, job: dict, expected: int) -> None:
+    def _queue(self, job_id: str, clip: Path, job: dict) -> None:
+        self._progress[job_id] = None
+        self._worker.submit(self._analyse, job_id, clip, job)
+
+    def resume(self, allowed=lambda job_id: True) -> list[str]:
+        """Queue again the jobs that were waiting when the website last stopped."""
+        resumed = []
+        folders = sorted(self.root.iterdir()) if self.root.exists() else []
+        for folder in folders:
+            try:
+                job = json.loads(_retry(lambda: (folder / "job.json").read_text(encoding="utf-8")))
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            clip = self.clip(folder.name)
+            if job["error"] or job.get("started") or (folder / "run.json").exists() or clip is None:
+                continue
+            if not allowed(folder.name):
+                self._write(folder.name, job | {"error": "Consent withdrawn before analysis"})
+                continue
+            self._queue(folder.name, clip, job)
+            resumed.append(folder.name)
+        return resumed
+
+    def retry(self, job_id: str, on_created=None) -> str:
+        """Analyse a failed clip again as a new job; the failed record is kept."""
+        status = self.status(job_id)
+        if status is None:
+            raise ValueError("This clip does not exist")
+        if status["state"] != "failed":
+            raise ValueError("Only a failed clip can be retried")
+        source = self.clip(job_id)
+        if source is None:
+            raise ValueError("The video file is missing")
+        job = json.loads(_retry(lambda: (self.root / job_id / "job.json").read_text(encoding="utf-8")))
+        new_id = secrets.token_hex(6)
+        folder = self.root / new_id
+        folder.mkdir(parents=True)
+        try:
+            clip = folder / source.name
+            shutil.copy2(source, clip)
+            job = {key: value for key, value in job.items() if key != "started"} | {
+                "added": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "error": None, "retry_of": job_id,
+            }  # fmt: skip
+            if job.get("trial_record"):
+                job["trial_record"] = job["trial_record"] | {"retry_of": job_id}
+            self._write(new_id, job)
+            if on_created:
+                on_created(new_id)
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        self._queue(new_id, clip, job)
+        return new_id
+
+    def _analyse(self, job_id: str, clip: Path, job: dict) -> None:
+        if self._stopping:
+            return
+        if job_id in self._withdrawn:
+            self._write(job_id, job | {"error": "Consent withdrawn during analysis"})
+            self._progress.pop(job_id, None)
+            self._withdrawn.discard(job_id)
+            return
+        info = inspect(clip)
+        expected = max(1, info.frame_count // frame_step(info.fps, job["fps"]))
+        job = job | {"started": datetime.now().astimezone().isoformat(timespec="seconds")}
+        self._write(job_id, job)
         def on_frame(frames: int) -> None:
             if job_id in self._withdrawn:
                 raise ValueError("Consent withdrawn during analysis")
@@ -109,14 +195,14 @@ class Jobs:
     def _write(self, job_id: str, job: dict) -> None:
         path=self.root/job_id/"job.pending.json"
         path.write_text(json.dumps(job, indent=2), encoding="utf-8")
-        path.replace(self.root/job_id/"job.json")
+        _retry(lambda: path.replace(self.root/job_id/"job.json"))
 
     def status(self, job_id: str) -> dict | None:
         # Look at the progress first: a job that ends in between then shows as finished.
         running, progress = job_id in self._progress, self._progress.get(job_id)
         folder = self.root / job_id
         try:
-            job = json.loads((folder / "job.json").read_text(encoding="utf-8"))
+            job = json.loads(_retry(lambda: (folder / "job.json").read_text(encoding="utf-8")))
         except FileNotFoundError:
             return None
         error = job["error"]
@@ -127,11 +213,12 @@ class Jobs:
         elif (folder / "run.json").exists():
             state = "done"
         else:
-            state, error = "failed", "The website was closed before this finished. Add it again."
+            state, error = "failed", "The website was closed before this finished. Retry it."
         return {
             "id": job_id, "name": job["name"], "hand": job["hand"], "added": job["added"],
             "model": job.get("model", "mediapipe"), "view": job.get("view", "unspecified"),
             "state": state, "progress": progress or 0, "error": error,
+            "retry_of": job.get("retry_of"),
         }  # fmt: skip
 
     def list(self) -> list[dict]:

@@ -44,16 +44,16 @@
 <p id="status" class="station-status" role="status"></p>
 <div id="manage" hidden><section class="band station-section"><h2>Study configuration</h2>
 <form id="protocol"><label>Study code<input name="study" required pattern="[A-Za-z0-9_-]+"></label><label>Protocol description<input name="description" required maxlength="1000"></label>
-<label>Views<select name="views" multiple required><option selected>side</option><option>front</option><option>oblique</option></select></label><label>Sampling<select multiple name="fps" required><option selected>native</option><option>30</option></select></label>
+<label>Views (Ctrl-click for several)<select name="views" multiple required><option selected>side</option><option>front</option><option>oblique</option></select></label><label>Sampling (Ctrl-click for several)<select multiple name="fps" required><option selected>native</option><option>30</option></select></label>
 <label>MediaPipe cutoff<input name="mediapipe" type="number" value="0.5" min="0" max="1" step="any" required></label><label>MoveNet cutoff<input name="movenet" type="number" value="0.5" min="0" max="1" step="any" required></label>
-<button>Save new version</button></form><form id="lock"><label>Configuration<select id="versions" required></select></label><button>Lock version</button></form>
+<button>Save new version</button></form><form id="lock"><label>Unlocked configuration<select id="versions" required></select></label><button>Lock version</button><p class="help" id="lock-help" hidden>Every saved version is already locked. Save a new version above to make changes; locked versions cannot be edited.</p></form>
 </section><section class="band station-section tint"><h2>Participant consent</h2><form id="participant"><label>Participant code<input name="code" required pattern="[A-Za-z0-9_-]+"></label><label>Shooting hand<select name="hand"><option>right</option><option>left</option></select></label><label>Cohort<select name="cohort"><option>pilot</option><option>held-out</option></select></label><label>Signed consent date<input name="consent_date" type="date" required></label><button>Register participant</button></form>
 <form id="withdraw"><label>Participant<select id="withdraw-code" required></select></label><button>Record withdrawal</button></form>
 <div id="withdrawn-runs"></div></section><section class="band station-section"><h2>Trials</h2><form id="trial"><label>Trial code<input name="code" required pattern="[A-Za-z0-9_-]+"></label><label>Participant<select name="participant" id="people" required></select></label><label>Locked configuration<select name="protocol" id="locked" required></select></label><label>Shot outcome<select name="outcome"><option>unknown</option><option>made</option><option>missed</option></select></label><label>Permitted coach code (optional)<input name="coach"></label><button>Register trial</button></form>
 
 </section><section class="band station-section tint"><h2>Study results</h2><form id="summarize"><label>Study<select id="study-filter"></select></label><label>Cohort<select id="cohort-filter"><option value="">Both cohorts</option><option>pilot</option><option>held-out</option></select></label><button>Show grouped results</button></form><div id="summary-table"></div></section>
 </div>
-<section id="assignments" class="band station-section" hidden><h2>Available records</h2><ul id="tasks"></ul></section></div></main>
+<section id="assignments" class="band station-section" hidden><h2>Available records</h2><p class="help" id="task-help"></p><ul id="tasks"></ul></section></div></main>
   <footer class="band">
     <p><strong>Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</strong></p>
     <p>Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>

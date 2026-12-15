@@ -15,10 +15,24 @@ MODEL_URL = (
     "https://www.kaggle.com/api/v1/models/google/movenet/tfLite/"
     "singlepose-lightning-tflite-float16/1/download"
 )
+# The same version-4 checkpoint as a bare file; the checksum below must match either way.
+FALLBACK_URL = (
+    "https://tfhub.dev/google/lite-model/movenet/singlepose/lightning/tflite/float16/4"
+    "?lite-format=tflite"
+)
 MODEL_PATH = Path("models/movenet_lightning_v4_float16.tflite")
 MODEL_SHA256 = "0fac2226112d0371903ca86e3853cec24ef603a0b2f96f589b180f0ebdd135ab"
 # COCO order after the five face points, separately from the annotation schema.
 LANDMARKS = ("shoulder", "elbow", "wrist", "hip", "knee", "ankle")
+
+
+def _from_kaggle(archive: Path) -> bytes:
+    urllib.request.urlretrieve(MODEL_URL, archive)
+    with tarfile.open(archive, "r:gz") as bundle:
+        member = bundle.getmember("4.tflite")
+        if not member.isfile() or member.size > 8 * 1024**2:
+            raise ValueError("Invalid MoveNet checkpoint archive")
+        return bundle.extractfile(member).read()
 
 
 def _weights() -> bytes:
@@ -29,13 +43,13 @@ def _weights() -> bytes:
         return data
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=MODEL_PATH.parent) as staging:
-        archive = Path(staging) / "model.tgz"
-        urllib.request.urlretrieve(MODEL_URL, archive)
-        with tarfile.open(archive, "r:gz") as bundle:
-            member = bundle.getmember("4.tflite")
-            if not member.isfile() or member.size > 8 * 1024**2:
-                raise ValueError("Invalid MoveNet checkpoint archive")
-            data = bundle.extractfile(member).read()
+        try:
+            data = _from_kaggle(Path(staging) / "model.tgz")
+        except OSError:
+            # Kaggle refuses some cloud build servers; TF Hub serves the same file.
+            raw = Path(staging) / "model.tflite"
+            urllib.request.urlretrieve(FALLBACK_URL, raw)
+            data = raw.read_bytes()
         if hashlib.sha256(data).hexdigest() != MODEL_SHA256:
             raise ValueError("Downloaded MoveNet checkpoint checksum mismatch")
         ready = Path(staging) / "checkpoint"

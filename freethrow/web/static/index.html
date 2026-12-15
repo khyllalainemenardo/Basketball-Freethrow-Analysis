@@ -45,6 +45,8 @@
         </label>
         <video id="upload-preview" controls muted preload="metadata" hidden style="width:100%;max-height:260px"></video>
         <label>Registered trial<select id="trial-code" name="trial" required></select></label>
+        <small id="trial-rules" class="small" hidden></small>
+        <small id="trial-hint" hidden>No trials yet. On the <a href="/workstation.html">study workstation</a>, lock a study configuration, register a participant with their consent date, then register a trial.</small>
         <fieldset>
           <legend>Shooting hand</legend>
           <label class="check"><input type="radio" name="hand" value="right" required> Right</label>
@@ -65,12 +67,12 @@
         <label class="check"><input type="checkbox" name="consent" value="true" required> The player agreed to be recorded and analysed for this study.</label>
         <button class="primary" id="submit">Analyse clip</button>
         <p class="error" id="add-error" role="alert" hidden></p>
-        <p class="small">The video stays on this computer.</p>
+        <p class="small">The video is kept in the study's restricted storage and is not shared with other services.</p>
       </form>
     </section>
 
     <section class="band" id="clips">
-      <h2>Clips on this computer</h2>
+      <h2>Analysed clips</h2>
       <ul id="runs"></ul>
       <p id="no-runs" hidden>No clips yet. Add one with the form above.</p>
     </section>
@@ -138,6 +140,7 @@
         <div class="scroll"><table id="table"></table></div>
       </details>
     </div>
+    <button id="retry" hidden>Retry as a new run</button>
     <button id="delete" hidden>Delete this clip and its results</button>
   </main>
 

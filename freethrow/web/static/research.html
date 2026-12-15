@@ -92,7 +92,7 @@
     </style>
   </head>
   <body>
-    <header class="band"><a class="brand" href="/">Free-Throw Analysis</a><nav><a href="/workstation.html">Study workstation</a></nav></header>
+    <header class="band"><a class="brand" href="/">Free-Throw Analysis</a><nav><a href="/workstation.html">Study workstation</a><button id="logout" type="button">Sign out</button></nav></header>
     <main class="band report-page"><div class="report-title">
       <h1>Reference evaluation</h1>
       <p id="context"></p></div>
@@ -134,7 +134,7 @@
               <option value="independent">Independent annotation</option>
               <option value="reviewed">Reviewed reference</option>
             </select></label
-          ><label>Annotator or reviewer code<input id="code" /></label
+          ><label>Annotator or reviewer code<input id="code" maxlength="48" /></label
           ><label
             >Agreement reviewed<select id="review-agreement"></select></label><label>Review decision or exclusion reason<input id="decision" maxlength="500" /></label><label>Reference CSV<input type="file" id="csv" accept=".csv" /></label
           ><button id="import">Import version</button>
@@ -144,8 +144,8 @@
       <section>
         <h2>Annotator agreement</h2>
         <div class="controls">
-          <select id="first" aria-label="First annotator"></select
-          ><select id="second" aria-label="Second annotator"></select
+          <label>Annotator A version<select id="first"></select></label
+          ><label>Annotator B version<select id="second"></select></label
           ><label
             >Flag gap above (px)<input
               id="max-px"
@@ -164,11 +164,11 @@
         <ul id="agreements"></ul>
       </section>
       <section>
-        <h2>Approved reference ranges (optional)</h2>
+        <details class="experimental"><summary>Experimental: published reference ranges (not part of the SRS)</summary>
         <p>
-          Experimental change-request feature. Import cited, expert-approved 2D
-          ranges to label estimates as within, outside, or NA. These ranges are
-          not an ideal form and are not an approved SRS baseline.
+          Optional. Import cited, expert-approved 2D ranges to label estimates
+          as within, outside, or NA. These ranges are not an ideal form and are
+          not part of the approved SRS baseline.
         </p>
         <div class="controls">
           <label
@@ -180,6 +180,7 @@
           ><button id="import-bench">Import approved ranges</button>
         </div>
         <ul id="benches"></ul>
+        </details>
       </section>
       <section>
         <h2>Evaluate estimates</h2>
@@ -200,6 +201,11 @@
       </section>
       <section id="report"></section>
     </main>
+    <footer class="band">
+      <p><strong>Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</strong></p>
+      <p>Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
+      <p>Capstone project, College of Computer Studies, Cebu Institute of Technology – University</p>
+    </footer>
     <script src="research.js"></script>
   </body>
 </html>

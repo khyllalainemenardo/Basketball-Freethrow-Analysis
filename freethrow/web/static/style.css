@@ -143,13 +143,17 @@ nav { align-items:center; flex-wrap:wrap; }
 .station-section { display:grid; gap:20px; }
 .station-section form { background:white; border:1px solid var(--rule); border-left:4px solid var(--maroon); display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); align-items:end; gap:16px; color:var(--ink); }
 .station-section form button { align-self:end; }
+.station-section #protocol { align-items:start; }
+.station-section #protocol button { margin-top:auto; }
+.help { color:var(--muted, #555); max-width:70ch; margin:0; }
 .station-section #withdraw button { background:white; border-color:var(--rule); color:var(--maroon); }
 .station-section #tasks li { border-top:1px solid var(--rule); }
 .station-section #tasks a { display:block; padding:12px 0; }
 .station-status { margin:16px max(16px,5vw,(100vw - 1280px)/2); color:var(--maroon); }
 #summary-table { overflow-x:auto; }
 .report-title { color:#fff; background:var(--maroon); padding:clamp(24px,4vw,48px); }
-.report-page section > h2 { color:var(--maroon); }
+.report-page section > h2 { color:var(--ink); }
+.report-page details.experimental > summary { cursor:pointer; font-weight:650; }
 .report-page .controls { padding:16px; background:var(--tint); margin-block:14px; }
 .report-page .controls button { background:var(--gold); font-weight:650; border-color:var(--gold); }
 @media(max-width:620px) {

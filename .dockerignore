@@ -1,0 +1,19 @@
+# Never put participant data, recordings or results in the image (SRS NFR-S02)
+data/
+outputs/
+*.mp4
+*.mov
+*.MOV
+
+# Downloaded inside the image instead, except MoveNet (see .railwayignore)
+models/*
+!models/movenet_lightning_v4_float16.tflite
+
+.venv/
+.git/
+.github/
+.pytest_cache/
+**/__pycache__/
+*.egg-info/
+tests/
+docs/

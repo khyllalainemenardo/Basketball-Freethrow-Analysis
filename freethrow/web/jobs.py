@@ -8,6 +8,7 @@ import json
 import logging
 import secrets
 import shutil
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +21,21 @@ MAX_BYTES = 500 * 1024 * 1024
 TYPES = {".mp4", ".mov"}
 
 log = logging.getLogger(__name__)
+
+
+def _retry(action, attempts=50, delay=0.01):
+    """Run a job.json read or replace, retrying while Windows reports the file busy.
+
+    On Windows, replacing a file fails while another thread has it open, and
+    opening it fails while it is being replaced. Both clear within moments.
+    """
+    for attempt in range(attempts):
+        try:
+            return action()
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
 
 
 class Stopped(Exception):
@@ -109,14 +125,14 @@ class Jobs:
     def _write(self, job_id: str, job: dict) -> None:
         path=self.root/job_id/"job.pending.json"
         path.write_text(json.dumps(job, indent=2), encoding="utf-8")
-        path.replace(self.root/job_id/"job.json")
+        _retry(lambda: path.replace(self.root/job_id/"job.json"))
 
     def status(self, job_id: str) -> dict | None:
         # Look at the progress first: a job that ends in between then shows as finished.
         running, progress = job_id in self._progress, self._progress.get(job_id)
         folder = self.root / job_id
         try:
-            job = json.loads((folder / "job.json").read_text(encoding="utf-8"))
+            job = json.loads(_retry(lambda: (folder / "job.json").read_text(encoding="utf-8")))
         except FileNotFoundError:
             return None
         error = job["error"]

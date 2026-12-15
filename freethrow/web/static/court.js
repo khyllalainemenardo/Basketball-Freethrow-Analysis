@@ -26,24 +26,50 @@ function svg(parent, tag, attributes) {
   return element;
 }
 
-// Joints MediaPipe returned for the sample photo, as fractions of its width and height.
-const PHOTO = {
+// Joints MediaPipe returned for each sample photo, as fractions of its width and height.
+const PHOTOS = {};
+PHOTOS["hero.jpg"] = {
   right: { shoulder: [.4394, .4971], elbow: [.4501, .4616], wrist: [.449, .4286], hip: [.4358, .6139], knee: [.4305, .6992], ankle: [.4403, .7745] },
-  left: { shoulder: [.4029, .5119], elbow: [.3955, .568], wrist: [.3984, .6093], hip: [.4129, .614], knee: [.4106, .697], ankle: [.3991, .7744] },
+  left: { shoulder: [.4029, .5119], hip: [.4129, .614], knee: [.4106, .697], ankle: [.3991, .7744] },
+  // MediaPipe put the left elbow and wrist on the teammate behind him (elbow
+  // 91%, wrist 48% confidence); these two points are a hand label, drawn dashed.
+  manual: { left: { elbow: [.4319, .4639], wrist: [.4391, .4322] } },
+};
+// Found on the unblurred photo; the face blur changes none of these joints.
+PHOTOS["freethrow.jpg"] = {
+  right: { shoulder: [.2667, .3014], elbow: [.2934, .2149], wrist: [.3609, .1217], hip: [.2773, .5595], knee: [.2352, .7534], ankle: [.1513, .9207] },
+  left: { shoulder: [.4467, .3081], elbow: [.5604, .2315], wrist: [.4578, .1236], hip: [.4017, .5636], knee: [.3994, .7525], ankle: [.3574, .9159] },
 };
 
 function drawPhotoPose() {
   const picture = $("photo-pose");
+  const image = $("photo").querySelector("img");
+  const PHOTO = PHOTOS[image.getAttribute("src")];
+  if (!PHOTO) return;
+  const W = Number(image.getAttribute("width")), H = Number(image.getAttribute("height"));
+  const scale = Math.max(W / 1600, .95); // a small photo still needs visible lines
+  // Model joints are solid; hand-labelled ones (if any) are dashed.
+  const model = { left: PHOTO.left, right: PHOTO.right };
+  const manual = PHOTO.manual ?? {};
+  const at = (side, joint) => model[side][joint] ?? manual[side]?.[joint];
+  const isManual = (side, joint) => !model[side][joint] && manual[side]?.[joint] != null;
   const lines = [];
-  for (const side of Object.values(PHOTO)) for (const [a, b] of BONES) lines.push([side[a], side[b]]);
-  for (const joint of ["shoulder", "hip"]) lines.push([PHOTO.left[joint], PHOTO.right[joint]]);
+  for (const side of ["left", "right"]) for (const [a, b] of BONES) {
+    if (at(side, a) && at(side, b)) lines.push([at(side, a), at(side, b), isManual(side, a) || isManual(side, b)]);
+  }
+  for (const joint of ["shoulder", "hip"]) lines.push([at("left", joint), at("right", joint), false]);
   for (const [colour, width] of [["#1d1a1b", 11], ["#ffd23f", 6]]) {
-    for (const [a, b] of lines) {
-      svg(picture, "line", { x1: a[0] * 1600, y1: a[1] * 900, x2: b[0] * 1600, y2: b[1] * 900, stroke: colour, "stroke-width": width, "stroke-linecap": "round" });
+    for (const [a, b, dashed] of lines) {
+      const line = { x1: a[0] * W, y1: a[1] * H, x2: b[0] * W, y2: b[1] * H, stroke: colour, "stroke-width": width * scale, "stroke-linecap": dashed ? "butt" : "round" };
+      if (dashed) line["stroke-dasharray"] = `${10 * scale} ${7 * scale}`;
+      svg(picture, "line", line);
     }
   }
-  for (const side of Object.values(PHOTO)) for (const [x, y] of Object.values(side)) {
-    svg(picture, "circle", { cx: x * 1600, cy: y * 900, r: 8, fill: "#fff", stroke: "#1d1a1b", "stroke-width": 3 });
+  for (const side of ["left", "right"]) for (const joint of ["shoulder", "elbow", "wrist", "hip", "knee", "ankle"]) {
+    const point = at(side, joint);
+    if (!point) continue;
+    const hand = isManual(side, joint);
+    svg(picture, "circle", { cx: point[0] * W, cy: point[1] * H, r: 8 * scale, fill: hand ? "#ffd23f" : "#fff", stroke: "#1d1a1b", "stroke-width": 3 * scale });
   }
 }
 

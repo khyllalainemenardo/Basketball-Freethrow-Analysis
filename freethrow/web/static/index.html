@@ -24,15 +24,15 @@
         <p>Add a phone video. The model marks the shooter's joints in every frame and works out five body angles.</p>
       </div>
 
-      <figure id="photo">
+      <figure id="photo" class="portrait">
         <div class="frame">
-          <img src="hero.jpg" width="1600" height="900" alt="A player in a teal number 12 jersey shoots over a defender on an outdoor court, seen from behind the shooter.">
-          <svg id="photo-pose" viewBox="0 0 1600 900" aria-hidden="true"></svg>
+          <img src="freethrow.jpg" width="735" height="1293" alt="A CIT University player in a maroon jersey, face blurred, sets up a free throw with the ball raised above his head on a covered court.">
+          <svg id="photo-pose" viewBox="0 0 735 1293" aria-hidden="true"></svg>
         </div>
         <figcaption>
           <label class="check"><input type="checkbox" id="show-pose" checked> Show the joints MediaPipe found</label>
-          <p>The legs fit well, but both arms are wrong, even though the model was 97% sure of the right wrist. Checking mistakes like these is the point of our study.</p>
-          <p class="credit">Photo: Eji Pahaganas, The Technologian. An example only, not study data.</p>
+          <p>A clear, front-on set position is the easy case: MediaPipe placed all twelve joints with 78–100% confidence. Our study measures how far the joints drift on harder clips.</p>
+          <p class="credit">Photo: CIT University Athletics, face blurred. An example only, not study data.</p>
         </figcaption>
       </figure>
 

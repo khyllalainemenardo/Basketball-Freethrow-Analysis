@@ -25,6 +25,7 @@ function show(id, message) {
 const STATES = { waiting: "Waiting", done: "Ready", failed: "Failed" };
 const stateText = (run) => STATES[run.state] ?? `Analysing, ${Math.round(run.progress * 100)}%`;
 const aboutText = (run) => `${run.model} · ${run.view} · ${run.hand === "right" ? "Right" : "Left"}-handed shot, added ${new Date(run.added).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
+const stateClass = (run) => run.state === "done" ? "is-done" : run.state === "failed" ? "is-failed" : "is-running";
 
 async function drawRuns() {
   let runs;
@@ -33,18 +34,29 @@ async function drawRuns() {
   } catch (error) {
     $("no-runs").textContent = error.message;
     $("no-runs").hidden = false;
+    if ($("runs-count")) $("runs-count").textContent = "";
     return;
   }
   $("runs").replaceChildren(...runs.map((run) => {
-    const link = make("a");
-    link.href = `#run=${run.id}`;
-    link.append(make("strong", run.name), make("span", aboutText(run), "small"), make("span", stateText(run), "state"));
-    const item = make("li");
-    item.append(link);
-    if (run.state === "done") { const annotate = make("a", "Annotate plain frames"); annotate.href = "research.html?run=" + run.id; item.append(annotate); }
+    const item = make("li", null, "run-card");
+
+    const main = make("a", null, "run-main");
+    main.href = `#run=${run.id}`;
+    main.append(make("span", run.name, "run-name"), make("span", aboutText(run), "run-meta"));
+
+    const side = make("div", null, "run-side");
+    side.append(make("span", stateText(run), `run-state ${stateClass(run)}`));
+    if (run.state === "done") {
+      const annotate = make("a", "Annotate plain frames", "run-annotate");
+      annotate.href = "research.html?run=" + run.id;
+      side.append(annotate);
+    }
+
+    item.append(main, side);
     return item;
   }));
   $("no-runs").hidden = runs.length > 0;
+  if ($("runs-count")) $("runs-count").textContent = runs.length ? `${runs.length} saved` : "";
   if (runs.some((run) => run.state === "running" || run.state === "waiting")) timer = setTimeout(drawRuns, 2000);
 }
 

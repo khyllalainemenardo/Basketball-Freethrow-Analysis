@@ -5,207 +5,158 @@
     <meta name="viewport" content="width=device-width" />
     <title>Reference evaluation</title>
     <link rel="stylesheet" href="style.css" />
-    <style>
-      #surface {
-        position: relative;
-        width: fit-content;
-        max-width: 100%;
-      }
-      #plain {
-        display: block;
-        max-width: 100%;
-        max-height: 55vh;
-        cursor: crosshair;
-      }
-      #points {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-      }
-      #points span {
-        position: absolute;
-        transform: translate(-50%, -50%);
-        height: 0.65rem;
-        width: 0.65rem;
-        border: 2px solid white;
-        background: #a12a45;
-        border-radius: 50%;
-      }
-      section {
-        margin-block: 2rem;
-      }
-      .controls {
-        display: flex;
-        align-items: end;
-        gap: 0.7rem;
-        flex-wrap: wrap;
-      }
-      .controls label {
-        display: grid;
-      }
-      table {
-        border-collapse: collapse;
-      }
-      td,
-      th {
-        padding: 0.35rem;
-        text-align: left;
-        border-bottom: 1px solid #ddd;
-      }
-      #report {
-        overflow: auto;
-      }
-      meter {
-        width: 5rem;
-      }
-      @media print {
-        body > *:not(main),
-        main > *:not(#report),
-        #report button,
-        #report a {
-          display: none;
-        }
-        #report {
-          overflow: visible;
-        }
-        table {
-          font-size: 8pt;
-          table-layout: fixed;
-        }
-        th,
-        td {
-          white-space: normal;
-          overflow-wrap: anywhere;
-          position: static;
-        }
-        meter {
-          max-width: 90%;
-        }
-        #report select {
-          display: none;
-        }
-        @page {
-          size: landscape;
-          margin: 10mm;
-        }
-      }
-    </style>
   </head>
-  <body>
-    <header class="band"><a class="brand" href="/">Free-Throw Analysis</a><nav><a href="/workstation.html">Study workstation</a><button id="logout" type="button">Sign out</button></nav></header>
-    <main class="band report-page"><div class="report-title">
-      <h1>Reference evaluation</h1>
-      <p id="context"></p></div>
-      <p id="notice" role="status"></p>
-      <section>
-        <h2>Independent annotation</h2>
-        <p>
-          Use the plain source image. Choose the phase and original frame, then
-          click the shooting-side joint. For index, mark the visible index fingertip. Leave hidden joints empty.
-        </p>
-        <div class="controls">
-          <label>Phase<select id="phase"></select></label
-          ><label
-            >Source frame<input
-              type="number"
-              id="frame"
-              min="0"
-              value="0" /></label
-          ><label>Joint<select id="joint"></select></label
-          ><button id="mark-phase">Use this frame</button
-          ><button id="clear">Clear selected joint</button>
+  <body class="research-page">
+    <header class="site-header">
+      <div class="band nav-bar">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">Free-Throw Analysis</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a id="back-to-run" class="nav-back" href="/">Back to clip</a>
+          <a href="/workstation.html">Study workstation</a>
+          <button id="logout" type="button">Sign out</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="band research-main">
+      <div class="result-head research-head">
+        <a class="back" id="back-to-run-inline" href="/">Back to clip</a>
+        <p class="eyebrow eyebrow-dark">Validation workspace</p>
+        <h1>Reference evaluation</h1>
+        <p id="context" class="result-about"></p>
+        <p id="notice" class="research-notice" role="status" aria-live="polite"></p>
+      </div>
+
+      <section class="panel research-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Step 1</p>
+            <h2>Independent annotation</h2>
+          </div>
         </div>
-        <div id="surface">
-          <img id="plain" alt="Unmarked source frame" />
-          <div id="points" aria-hidden="true"></div>
+        <p class="small research-lead">Use the plain source image. Choose the phase and original frame, then click the shooting-side joint. For index, mark the visible index fingertip. Leave hidden joints empty.</p>
+        <div class="controls research-controls">
+          <label>Phase<select id="phase"></select></label>
+          <label>Source frame<input type="number" id="frame" min="0" value="0" /></label>
+          <label>Joint<select id="joint"></select></label>
+          <button type="button" id="mark-phase" class="control-btn">Use this frame</button>
+          <button type="button" id="clear" class="control-btn">Clear selected joint</button>
         </div>
-        <p id="marked"></p>
-        <div class="controls">
-          <label
-            >Annotator code<input id="rater" required maxlength="48" /></label
-          ><button id="save">Save independent version</button>
+        <div class="annotation-layout">
+          <div class="annotation-surface-wrap">
+            <div id="surface">
+              <img id="plain" alt="Unmarked source frame" />
+              <div id="points" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="annotation-side">
+            <p class="transport-label">Marked joints</p>
+            <p id="marked" class="marked-list"></p>
+          </div>
+        </div>
+        <div class="controls research-controls research-save-row">
+          <label>Annotator code<input id="rater" required maxlength="48" placeholder="e.g. A1" /></label>
+          <button type="button" id="save" class="button">Save independent version</button>
         </div>
       </section>
-      <section>
-        <h2>Reference versions</h2>
-        <div class="controls">
-          <label
-            >Version type<select id="kind">
+
+      <section class="panel research-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Step 2</p>
+            <h2>Reference versions</h2>
+          </div>
+        </div>
+        <p class="small research-lead">Import an independently created or reviewed reference CSV for this clip.</p>
+        <div class="controls research-controls">
+          <label>Version type
+            <select id="kind">
               <option value="independent">Independent annotation</option>
               <option value="reviewed">Reviewed reference</option>
-            </select></label
-          ><label>Annotator or reviewer code<input id="code" maxlength="48" /></label
-          ><label
-            >Agreement reviewed<select id="review-agreement"></select></label><label>Review decision or exclusion reason<input id="decision" maxlength="500" /></label><label>Reference CSV<input type="file" id="csv" accept=".csv" /></label
-          ><button id="import">Import version</button>
+            </select>
+          </label>
+          <label>Annotator or reviewer code<input id="code" maxlength="48" placeholder="e.g. R1" /></label>
+          <label>Agreement reviewed<select id="review-agreement"></select></label>
+          <label>Review decision or exclusion reason<input id="decision" maxlength="500" /></label>
+          <label>Reference CSV<input type="file" id="csv" accept=".csv" /></label>
+          <button type="button" id="import" class="control-btn primary-control">Import version</button>
         </div>
-        <ul id="refs"></ul>
+        <ul id="refs" class="research-list"></ul>
       </section>
-      <section>
-        <h2>Annotator agreement</h2>
-        <div class="controls">
-          <label>Annotator A version<select id="first"></select></label
-          ><label>Annotator B version<select id="second"></select></label
-          ><label
-            >Flag gap above (px)<input
-              id="max-px"
-              type="number"
-              min="0"
-              step="any" /></label
-          ><label
-            >Flag gap above (degrees)<input
-              id="max-deg"
-              type="number"
-              min="0"
-              step="any" /></label
-          ><button id="agree">Check agreement</button>
+
+      <section class="panel research-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Step 3</p>
+            <h2>Annotator agreement</h2>
+          </div>
         </div>
-        <div id="differences"></div>
-        <ul id="agreements"></ul>
+        <p class="small research-lead">Compare two independent annotations and optionally flag gaps above a chosen threshold.</p>
+        <div class="controls research-controls">
+          <label>Annotator A version<select id="first"></select></label>
+          <label>Annotator B version<select id="second"></select></label>
+          <label>Flag gap above (px)<input id="max-px" type="number" min="0" step="any" placeholder="Optional" /></label>
+          <label>Flag gap above (degrees)<input id="max-deg" type="number" min="0" step="any" placeholder="Optional" /></label>
+          <button type="button" id="agree" class="control-btn">Check agreement</button>
+        </div>
+        <div id="differences" class="research-table-wrap"></div>
+        <ul id="agreements" class="research-list"></ul>
       </section>
-      <section>
-        <details class="experimental"><summary>Experimental: published reference ranges (not part of the SRS)</summary>
-        <p>
-          Optional. Import cited, expert-approved 2D ranges to label estimates
-          as within, outside, or NA. These ranges are not an ideal form and are
-          not part of the approved SRS baseline.
-        </p>
-        <div class="controls">
-          <label
-            >Approved-reference CSV<input
-              type="file"
-              id="bench-csv"
-              accept=".csv" /></label
-          ><label>Range-import key<input id="range-key" type="password" autocomplete="off" /></label
-          ><button id="import-bench">Import approved ranges</button>
+
+      <section class="panel research-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Optional · not part of the SRS</p>
+            <h2>Published reference ranges (experimental)</h2>
+          </div>
         </div>
-        <ul id="benches"></ul>
+        <details class="experimental">
+        <summary>Show import controls</summary>
+        <p class="small research-lead">Optional. Import cited, expert-approved 2D ranges to label estimates as within, outside, or NA. These ranges are not an ideal form and are not part of the approved SRS baseline.</p>
+        <div class="controls research-controls">
+          <label>Approved-reference CSV<input type="file" id="bench-csv" accept=".csv" /></label>
+          <label>Range-import key<input id="range-key" type="password" autocomplete="off" /></label>
+          <button type="button" id="import-bench" class="control-btn">Import approved ranges</button>
+        </div>
+        <ul id="benches" class="research-list"></ul>
         </details>
       </section>
-      <section>
-        <h2>Evaluate estimates</h2>
-        <div class="controls">
-          <label>Reviewed version<select id="reviewed"></select></label
-          ><label
-            >Additional compatible runs<select
-              multiple
-              id="others"
-            ></select></label
-          ><label>Fixed participant image height (px, optional)<input id="participant-height" type="number" min="1" step="any" /></label
-          ><label
-            >Approved ranges (optional)<select id="benchmark"></select></label
-          ><button id="evaluate">Evaluate</button
-          ><label>Saved report<select id="saved"></select></label
-          ><button id="load">Open report</button>
+
+      <section class="panel research-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-kicker">Step 4</p>
+            <h2>Evaluate estimates</h2>
+          </div>
+        </div>
+        <p class="small research-lead">Compare model estimates against a reviewed reference. You can also include additional compatible runs and optional approved ranges.</p>
+        <div class="controls research-controls evaluate-controls">
+          <label>Reviewed version<select id="reviewed"></select></label>
+          <label>Additional compatible runs<select multiple id="others" class="multi-select"></select></label>
+          <label>Fixed participant image height (px, optional)<input id="participant-height" type="number" min="1" step="any" /></label>
+          <label>Approved ranges (optional)<select id="benchmark"></select></label>
+          <button type="button" id="evaluate" class="button">Evaluate</button>
+          <label>Saved report<select id="saved"></select></label>
+          <button type="button" id="load" class="control-btn">Open report</button>
         </div>
       </section>
-      <section id="report"></section>
+
+      <section id="report" class="panel research-panel report-panel"></section>
     </main>
-    <footer class="band">
-      <p><strong>Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</strong></p>
-      <p>Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
-      <p>Capstone project, College of Computer Studies, Cebu Institute of Technology – University</p>
+
+    <footer class="site-footer band">
+      <div class="footer-inner">
+        <div class="footer-main">
+          <p class="footer-title">Accuracy Evaluation of Single-Camera Human Pose Estimation for Basketball Free-Throw Analysis</p>
+          <p class="footer-meta">Capstone project &middot; College of Computer Studies, Cebu Institute of Technology – University</p>
+        </div>
+        <p class="footer-team">Albert Matthew V. Villegas, Khylla Laine C. Menardo, Junjey V. Pagadora, Jethro Salindato, Jehryn D. Laurino</p>
+      </div>
     </footer>
+
     <script src="research.js"></script>
   </body>
 </html>

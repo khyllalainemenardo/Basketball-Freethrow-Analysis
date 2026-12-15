@@ -19,14 +19,15 @@
         </figcaption>
       </figure>
 
-<form id="login" class="login-panel"><h2>Sign in to your workstation</h2>
+<form id="login" class="login-panel add-form"><h2>Sign in to your workstation</h2>
 <label>Account code<input name="code" required autocomplete="username"></label>
 <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
 <button class="primary">Sign in</button><p id="login-status" role="status"></p></form></section>
     <section class="band tint" id="angles">
       <h2>The five angles</h2>
       <p>They are measured on the flat image, so they are not true 3D joint angles.</p>
-      <ul id="angle-list"></ul>
+      <div class="carousel" id="angles-carousel"><ul id="angle-list" class="carousel-track"></ul></div>
+      <div id="angles-dots" class="carousel-dots" aria-label="Angle position"></div>
     </section>
 
     <section class="band" id="filming">

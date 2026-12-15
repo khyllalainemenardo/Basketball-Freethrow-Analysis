@@ -3,6 +3,11 @@ const el = (id) => document.getElementById(id);
 const run = new URLSearchParams(location.search).get("run");
 const base = "/api/research/" + encodeURIComponent(run);
 const benchBase = "/api/benchmarks";
+const backHref = run ? "index.html#run=" + encodeURIComponent(run) : "index.html";
+const backLink = document.getElementById("back-to-run");
+const backLinkInline = document.getElementById("back-to-run-inline");
+if (backLink) backLink.href = backHref;
+if (backLinkInline) backLinkInline.href = backHref;
 const drafts = {};
 let data;
 const node = (tag, value) => {

@@ -20,12 +20,12 @@ CREATE TABLE participants(code TEXT PRIMARY KEY, hand TEXT NOT NULL, cohort TEXT
 CREATE TABLE consents(id INTEGER PRIMARY KEY, participant TEXT NOT NULL REFERENCES participants, status TEXT NOT NULL, recorded TEXT NOT NULL, actor TEXT NOT NULL REFERENCES users);
 CREATE TABLE trials(code TEXT PRIMARY KEY, participant TEXT NOT NULL REFERENCES participants, protocol INTEGER NOT NULL REFERENCES protocols, outcome TEXT NOT NULL, coach TEXT REFERENCES users);
 CREATE TABLE videos(id TEXT PRIMARY KEY, trial TEXT NOT NULL REFERENCES trials, source_hash TEXT NOT NULL, view TEXT NOT NULL, fps REAL NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, UNIQUE(trial,view));
-CREATE TABLE runs(id TEXT PRIMARY KEY, video TEXT NOT NULL REFERENCES videos);
+CREATE TABLE runs(id TEXT PRIMARY KEY, video TEXT NOT NULL REFERENCES videos, retry_of TEXT REFERENCES runs);
 CREATE TABLE artifacts(id TEXT PRIMARY KEY, run TEXT NOT NULL REFERENCES runs, kind TEXT NOT NULL, actor TEXT REFERENCES users, reference TEXT REFERENCES artifacts, note TEXT NOT NULL DEFAULT '');
 CREATE TABLE audit(id INTEGER PRIMARY KEY, stamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, actor TEXT, action TEXT NOT NULL, target TEXT NOT NULL);
 CREATE INDEX consent_participant ON consents(participant,id);
 CREATE INDEX artifact_run ON artifacts(run);
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 """
 
 
@@ -47,7 +47,10 @@ class Registry:
                 for statement in SCHEMA.split(";"):
                     if statement.strip():
                         db.execute(statement)
-            elif version != 1:
+            elif version == 1:  # SDD 2.1: a retry is a new run that names the one it repeats
+                db.execute("ALTER TABLE runs ADD COLUMN retry_of TEXT REFERENCES runs")
+                db.execute("PRAGMA user_version=2")
+            elif version != 2:
                 raise ValueError(
                     "Unsupported registry schema; use the matching application version"
                 )

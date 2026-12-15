@@ -45,6 +45,8 @@ def create_app(root: Path, public_host: str | None = None) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         with exclusive(root):
             try:
+                # NFR-R01: clips still waiting when the website stopped are analysed now.
+                jobs.resume(lambda job_id: not (t := registry.access(job_id)) or t["consent"] == "active")
                 yield
             finally:
                 jobs.close()
@@ -148,7 +150,7 @@ def create_app(root: Path, public_host: str | None = None) -> FastAPI:
                         raise ValueError("This trial view already has a different recording")
                     if not video:
                         db.execute("INSERT INTO videos VALUES(?,?,?,?,?,?,?)",(job,trial,digest,view,info.fps,info.width,info.height))
-                    db.execute("INSERT INTO runs VALUES(?,?)",(job,video["id"] if video else job))
+                    db.execute("INSERT INTO runs(id,video) VALUES(?,?)",(job,video["id"] if video else job))
                 suffix=Path(file.filename or "").suffix.lower()
                 job_id=jobs.add(file.file, trial+"_"+view+suffix, hand, float(fps) if fps else None,
                                 model, view, min_confidence, first_frame, last_frame, link, register_video)
@@ -205,6 +207,23 @@ def create_app(root: Path, public_host: str | None = None) -> FastAPI:
     def get_csv(job_id: JobId, table: Literal["measurements", "keypoints"]) -> FileResponse:
         name = Path(find_done(job_id)["name"]).stem
         return FileResponse(root / job_id / f"{table}.csv", filename=f"{name}_{table}.csv")
+
+    @app.post("/api/runs/{job_id}/retry", status_code=202, dependencies=[Depends(same_site)])
+    def retry_run(job_id: JobId, request: Request) -> dict:
+        """NFR-R01: a retry is a new run; the failed run and its reason are kept."""
+        find(job_id)
+        actor = getattr(request.state, "actor", None)
+        def link(new_id):
+            with registry.connection(True) as db:
+                row = db.execute("SELECT video FROM runs WHERE id=?", (job_id,)).fetchone()
+                if row:
+                    db.execute("INSERT INTO runs(id,video,retry_of) VALUES(?,?,?)", (new_id, row["video"], job_id))
+                registry.audit(db, actor, "retry", f"{job_id} -> {new_id}")
+        try:
+            new_id = jobs.retry(job_id, link)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+        return find(new_id)
 
     @app.delete("/api/runs/{job_id}", status_code=204, dependencies=[Depends(same_site)])
     def delete_run(job_id: JobId) -> None:

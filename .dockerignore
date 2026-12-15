@@ -5,8 +5,9 @@ outputs/
 *.mov
 *.MOV
 
-# Downloaded inside the image instead
-models/
+# Downloaded inside the image instead, except MoveNet (see .railwayignore)
+models/*
+!models/movenet_lightning_v4_float16.tflite
 
 .venv/
 .git/

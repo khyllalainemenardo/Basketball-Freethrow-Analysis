@@ -1,0 +1,5 @@
+# `railway up` skips everything in .gitignore. Upload the pinned MoveNet
+# checkpoint anyway: Kaggle refuses downloads from Railway's build servers.
+# The build verifies its SHA-256 before using it.
+!models/
+!models/movenet_lightning_v4_float16.tflite

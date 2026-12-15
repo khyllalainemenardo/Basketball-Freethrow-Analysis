@@ -1,0 +1,18 @@
+# Never put participant data, recordings or results in the image (SRS NFR-S02)
+data/
+outputs/
+*.mp4
+*.mov
+*.MOV
+
+# Downloaded inside the image instead
+models/
+
+.venv/
+.git/
+.github/
+.pytest_cache/
+**/__pycache__/
+*.egg-info/
+tests/
+docs/

@@ -141,13 +141,15 @@ def register(app: FastAPI, registry, jobs):
         return response
 
     @app.post("/api/login")
-    def login(body: Login):
+    def login(body: Login, request: Request):
         token = registry.login(body.code, body.password)
         if not token:
             raise HTTPException(401, "Invalid login")
         res = JSONResponse({"signed_in": True})
+        # Over HTTPS (a hosted deployment), never let the browser send it over plain HTTP.
         res.set_cookie(
-            "session", token, httponly=True, samesite="strict", max_age=28800, path="/"
+            "session", token, httponly=True, samesite="strict", max_age=28800, path="/",
+            secure=request.url.scheme == "https",
         )
         return res
 

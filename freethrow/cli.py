@@ -65,16 +65,9 @@ def web(args: argparse.Namespace) -> None:
 
     from freethrow.web.server import create_app
 
-    app = create_app(args.root, args.public_host)
-    if args.public_host:
-        # Hosted behind an HTTPS proxy such as Railway's: trust its forwarded
-        # scheme and client address, so same-site checks and secure cookies work.
-        print(f"Serving https://{args.public_host} (listening on {args.host}:{args.port})")
-        uvicorn.run(app, host=args.host, port=args.port, log_level="warning",
-                    proxy_headers=True, forwarded_allow_ips="*")  # fmt: skip
-    else:
-        print(f"Open http://127.0.0.1:{args.port} in your browser. Press Ctrl+C here to stop.")
-        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    print(f"Open http://127.0.0.1:{args.port} in your browser. Press Ctrl+C here to stop.")
+    app = create_app(args.root)
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 
 def main() -> None:
@@ -122,10 +115,6 @@ def main() -> None:
 
     site = commands.add_parser("web", help="open the website on this computer")
     site.add_argument("--port", type=int, default=8000)
-    site.add_argument("--host", default="127.0.0.1",
-                      help="address to listen on; only change it for a hosted deployment")  # fmt: skip
-    site.add_argument("--public-host",
-                      help="domain of a hosted HTTPS deployment, e.g. myapp.up.railway.app")  # fmt: skip
     site.add_argument("--root",type=Path,default=Path("data/web"))
     site.set_defaults(action=web)
 

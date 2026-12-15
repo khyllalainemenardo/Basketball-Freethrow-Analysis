@@ -36,8 +36,7 @@ def same_site(request: Request) -> None:
         raise HTTPException(403, "Requests from other websites are not allowed")
 
 
-def create_app(root: Path, public_host: str | None = None) -> FastAPI:
-    """public_host: the domain of a hosted deployment, e.g. myapp.up.railway.app."""
+def create_app(root: Path) -> FastAPI:
     jobs = Jobs(root)
     registry = Registry(root)
 
@@ -51,8 +50,7 @@ def create_app(root: Path, public_host: str | None = None) -> FastAPI:
 
     # No /docs page: it loads its scripts from the internet.
     app = FastAPI(title="Free-Throw Analysis", lifespan=lifespan, docs_url=None, redoc_url=None)
-    hosts = ["127.0.0.1", "localhost"] + ([public_host] if public_host else [])
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")
     async def always_check_for_changes(request: Request, call_next):
